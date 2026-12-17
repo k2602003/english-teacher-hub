@@ -31,7 +31,9 @@
       <button id="btnFetch">テストA：fetchで接続</button>
       <button id="btnJsonp">テストB：JSONPで接続</button>
       <button id="btnOpen">テストC：URLを直接開く</button>
+      <button id="btnWrite">テストD：書き込みテスト</button>
     </div>
+    <p class="note">テストDは、ランダムなテスト用文字列を学校Google側へ送って保存し、読み戻して一致するか確かめます（実データは送りません）。実行前に、SETUP.md の手順で Code.gs の貼り替えと再デプロイが必要です。</p>
     <pre id="log">結果はここに表示されます。</pre>
   </section>
 
@@ -71,17 +73,62 @@
       log('テストA 失敗: ' + e.message + '\n（CORSで読めない可能性があります。テストBも試してください）');
     }
   };
-  document.getElementById('btnJsonp').onclick = () => {
+  function jsonp(base, action) {
+    return new Promise((resolve, reject) => {
+      const cb = 'teacherHubCb' + Date.now() + Math.floor(Math.random() * 100000);
+      const script = document.createElement('script');
+      const timer = setTimeout(() => { cleanup(); reject(new Error('時間切れ（ログイン画面に飛ばされている、または管理設定で止められている可能性）')); }, 15000);
+      function cleanup() { clearTimeout(timer); delete window[cb]; script.remove(); }
+      window[cb] = (data) => { cleanup(); resolve(data); };
+      script.onerror = () => { cleanup(); reject(new Error('読み込みエラー')); };
+      script.src = base + '?action=' + action + '&callback=' + cb;
+      document.body.appendChild(script);
+    });
+  }
+  document.getElementById('btnJsonp').onclick = async () => {
     const base = endpoint(); if (!base) return;
     log('テストB 実行中…');
-    const cb = 'teacherHubCb' + Date.now();
-    const script = document.createElement('script');
-    const timer = setTimeout(() => { cleanup(); log('テストB 失敗: 時間切れ（ログイン画面に飛ばされている、または管理設定で止められている可能性）'); }, 15000);
-    function cleanup() { clearTimeout(timer); delete window[cb]; script.remove(); }
-    window[cb] = (data) => { cleanup(); log('テストB 成功\n' + JSON.stringify(data, null, 2)); };
-    script.onerror = () => { cleanup(); log('テストB 失敗: 読み込みエラー'); };
-    script.src = base + '?action=whoami&callback=' + cb;
-    document.body.appendChild(script);
+    try {
+      const data = await jsonp(base, 'whoami');
+      log('テストB 成功\n' + JSON.stringify(data, null, 2));
+    } catch (e) {
+      log('テストB 失敗: ' + e.message);
+    }
+  };
+  document.getElementById('btnWrite').onclick = async () => {
+    const base = endpoint(); if (!base) return;
+    const value = 'test-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10);
+    log('テストD 実行中…\n送信する文字列: ' + value);
+    try {
+      // プリフライトを避けるため no-cors + text/plain で送る（応答は読めないので読み戻しで確認する）
+      await fetch(base, {
+        method: 'POST',
+        mode: 'no-cors',
+        credentials: 'include',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'writeTest', value: value })
+      });
+    } catch (e) {
+      log('テストD 失敗: 送信エラー ' + e.message);
+      return;
+    }
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      await new Promise(r => setTimeout(r, 1500));
+      try {
+        const data = await jsonp(base, 'readTest');
+        if (data && data.ok && data.value === value) {
+          log('テストD 書き込みOK\n送信: ' + value + '\n読み戻し: ' + data.value);
+          return;
+        }
+        if (attempt === 3) {
+          log('テストD 失敗: 読み戻しが一致しません\n送信: ' + value + '\n読み戻し: ' + JSON.stringify(data) +
+            '\n（Code.gs の貼り替え・ALLOWED_DOMAIN の書き換え・新バージョンでの再デプロイが済んでいるか確認してください）');
+          return;
+        }
+      } catch (e) {
+        if (attempt === 3) { log('テストD 失敗: 読み戻しエラー ' + e.message); return; }
+      }
+    }
   };
   document.getElementById('btnOpen').onclick = () => {
     const base = endpoint(); if (!base) return;
