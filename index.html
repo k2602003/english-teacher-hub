@@ -44,7 +44,10 @@
   #endedScreen[hidden] { display: none; }
   .print-only { display: none; }
   #weekTable tr.lunch-row th, #weekTable tr.lunch-row td { background: #fff8e1; font-weight: bold; }
-  #weekMemo { min-height: 70px; }
+  #weekTable th .dow { font-size: 1.05em; }
+  #weekTable th .date-big { font-size: 1.45em; font-weight: bold; white-space: nowrap; line-height: 1.15; }
+  #weekTable tr.memo-row td { background: #fffdf5; }
+  #weekTable textarea.day-memo { width: 100%; min-height: 62px; box-sizing: border-box; }
   /* 左辺はファイルに綴じるため左余白を広めに */
   @page { size: A4 portrait; margin: 6mm 7mm 6mm 19mm; }
   @media print {
@@ -55,14 +58,19 @@
     section { border: none; padding: 0; margin: 0; }
     #tab-week { display: block !important; }
     #tab-week h2 { font-size: 14pt; margin: 0 0 3mm; }
-    #weekTable { table-layout: fixed; width: 100%; height: 232mm; }
+    #weekTable { table-layout: fixed; width: 100%; height: 272mm; }
     #weekTable th, #weekTable td { padding: 1.5mm; font-size: 9.5pt; line-height: 1.35; overflow: hidden; }
-    #weekTable tr:first-child th { height: 10mm; }
-    #weekTable tr:nth-child(2) td, #weekTable tr:nth-child(2) th { height: 13mm; }
+    #weekTable tr:first-child th { height: 12mm; }
+    #weekTable th .dow { font-size: 11pt; }
+    #weekTable th .date-big { font-size: 16pt; }
+    /* 予定行は印刷では空欄（手書き用） */
+    #weekTable tr.event-row td, #weekTable tr.event-row th { height: 13mm; }
+    #weekTable tr.event-row input { display: none !important; }
     #weekTable tr.lunch-row th, #weekTable tr.lunch-row td { height: 9mm; }
-    #memoBox { margin-top: 3mm; }
-    .print-memo-title { font-weight: bold; font-size: 10pt; margin-bottom: 1mm; }
-    .print-memo-body { height: 32mm; border: 1px solid #999; padding: 0 2mm; font-size: 10pt;
+    /* 放課後・メモは6校時の下に日ごとの行 */
+    #weekTable tr.memo-row th, #weekTable tr.memo-row td { height: 36mm; }
+    #weekTable textarea.day-memo { display: none !important; }
+    .print-day-memo { height: 32mm; padding: 0 1mm; font-size: 10pt;
       line-height: 8mm; white-space: pre-wrap; word-break: break-word; overflow: hidden;
       background: repeating-linear-gradient(to bottom, transparent 0, transparent calc(8mm - 1px), #ccc calc(8mm - 1px), #ccc 8mm); }
     #weekTable th:first-child { width: 14mm; }
@@ -115,16 +123,9 @@
       <button data-term="3">3学期</button>
       <button onclick="window.print()">週計画を印刷</button>
     </div>
-    <p class="note noprint">めあては週間表には表示しませんが、各枠に入力でき、印刷には表示されます。Unitは「Unit1ー①」の形で入力できます。空白は印刷時に本当に空白になります（手書き用）。授業なしは時数外です。祝日・長期休みは自動で授業なしになります（枠の種類を変えれば例外にできます）。</p>
+    <p class="note noprint">めあては週間表には表示しませんが、各枠に入力でき、印刷には表示されます。Unitは「Unit1ー①」の形で入力できます。空白と予定欄は印刷時に空欄になります（手書き用）。放課後・メモは6校時の下に日ごとに入力できます。授業なしは時数外です。祝日・長期休みは自動で授業なしになります（枠の種類を変えれば例外にできます）。</p>
     <div id="todayBox"></div>
     <div style="overflow-x:auto"><table id="weekTable"></table></div>
-    <div id="memoBox">
-      <label class="noprint">放課後・メモ（この週）<textarea id="weekMemo" placeholder="放課後にすること、メモなど（印刷では表の下に表示されます）"></textarea></label>
-      <div class="print-only" id="printMemo">
-        <div class="print-memo-title">放課後・メモ</div>
-        <div class="print-memo-body" id="printMemoBody"></div>
-      </div>
-    </div>
   </section>
 
   <section id="tab-settings" hidden>
@@ -193,6 +194,8 @@ const DAYS = ['月','火','水','木','金'];
 let core = loadCache() || defaultCore();
 core.lunch = core.lunch || {};
 core.weekMemos = core.weekMemos || {};
+core.dayMemos = core.dayMemos || {};
+migrateWeekMemos();
 let weekStart = mondayOf(new Date());
 let commonData = null;
 let dirty = false;
@@ -230,7 +233,19 @@ window.addEventListener('beforeunload', e => {
 
 function defaultCore() {
   return { revision: 0, year: 2026, annualHours: { '3':35,'4':35,'5':70,'6':70 },
-    schools: [], breaks: [], base: {}, overrides: {}, done: {}, events: {}, lunch: {}, weekMemos: {} };
+    schools: [], breaks: [], base: {}, overrides: {}, done: {}, events: {}, lunch: {}, weekMemos: {}, dayMemos: {} };
+}
+/* 旧・週メモ（全幅欄）は消さずに、その週の月曜のメモ欄へ移す */
+function migrateWeekMemos() {
+  core.dayMemos = core.dayMemos || {};
+  Object.keys(core.weekMemos || {}).forEach(monday => {
+    const old = String(core.weekMemos[monday] || '');
+    if (!old) return;
+    const cur = String(core.dayMemos[monday] || '');
+    if (!cur) core.dayMemos[monday] = old;
+    else if (!cur.includes(old)) core.dayMemos[monday] = cur + '\n' + old;
+  });
+  core.weekMemos = {};
 }
 function loadCache() {
   try { return JSON.parse(localStorage.getItem('teacherHubCoreCache') || 'null'); } catch(e) { return null; }
@@ -336,7 +351,7 @@ $('btnLoad').onclick = async () => {
   try {
     const d = await jsonp('getTeacher', { key: 'core' });
     if (!d.ok) { log('読み込み失敗: ' + JSON.stringify(d)); return; }
-    if (d.value) { core = Object.assign(defaultCore(), d.value); cache(); }
+    if (d.value) { core = Object.assign(defaultCore(), d.value); migrateWeekMemos(); cache(); }
     const c = await jsonp('getAllCommon');
     if (c.ok) commonData = c.value;
     renderAll();
@@ -496,12 +511,6 @@ document.querySelectorAll('[data-term]').forEach(b => b.onclick = () => {
   weekStart = termFirstMonday(Number(b.dataset.term), listYear());
   renderWeek();
 });
-$('weekMemo').addEventListener('input', () => {
-  core.weekMemos = core.weekMemos || {};
-  core.weekMemos[fmtDate(weekStart)] = $('weekMemo').value;
-  $('printMemoBody').textContent = $('weekMemo').value;
-  cache();
-});
 
 function slotFor(dateStr, dayIdx, period) {
   const key = (dayIdx+1) + '-' + period;
@@ -536,10 +545,11 @@ function renderWeek() {
   const todayStr = fmtDate(new Date());
   let html = '<tr><th>校時</th>' + dates.map((d,i) => {
     const ds = fmtDate(d), hol = holidayName(ds);
-    return '<th class="' + (ds === todayStr ? 'today' : '') + '">' + DAYS[i] + ' ' + (d.getMonth()+1) + '/' + d.getDate() +
+    return '<th class="' + (ds === todayStr ? 'today' : '') + '"><span class="dow">' + DAYS[i] + '曜日</span><br>' +
+      '<span class="date-big">' + (d.getMonth()+1) + '/' + d.getDate() + '</span>' +
       (hol ? '<br><span class="small">' + esc(hol) + '</span>' : '') + '</th>';
   }).join('') + '</tr>';
-  html += '<tr><th>予定</th>' + dates.map(d => {
+  html += '<tr class="event-row"><th>予定</th>' + dates.map(d => {
     const ds = fmtDate(d);
     return '<td><input class="unit" data-event="' + ds + '" value="' + esc(core.events[ds] || '') + '" placeholder="出張・年休・行事など"></td>';
   }).join('') + '</tr>';
@@ -583,10 +593,20 @@ function renderWeek() {
       }).join('') + '</tr>';
     }
   }
+  html += '<tr class="memo-row"><th>放課後・メモ</th>' + dates.map(d => {
+    const ds = fmtDate(d), memo = (core.dayMemos || {})[ds] || '';
+    return '<td><textarea class="day-memo" data-day-memo="' + ds + '" placeholder="放課後にすること、メモなど">' + esc(memo) + '</textarea>' +
+      '<div class="print-only print-day-memo">' + esc(memo) + '</div></td>';
+  }).join('') + '</tr>';
   $('weekTable').innerHTML = html;
-  const memo = (core.weekMemos || {})[fmtDate(weekStart)] || '';
-  if ($('weekMemo').value !== memo) $('weekMemo').value = memo;
-  $('printMemoBody').textContent = memo;
+  $('weekTable').querySelectorAll('[data-day-memo]').forEach(el => el.oninput = () => {
+    core.dayMemos = core.dayMemos || {};
+    if (el.value) core.dayMemos[el.dataset.dayMemo] = el.value;
+    else delete core.dayMemos[el.dataset.dayMemo];
+    const printEl = el.parentElement.querySelector('.print-day-memo');
+    if (printEl) printEl.textContent = el.value;
+    cache();
+  });
   $('weekTable').querySelectorAll('[data-event]').forEach(el => el.onchange = () => { core.events[el.dataset.event] = el.value; cache(); });
   $('weekTable').querySelectorAll('[data-unit]').forEach(el => el.onchange = () => { const a = el.dataset.unit.split('|'); setOverride(a[0], a[1], { unit: el.value }); });
   $('weekTable').querySelectorAll('[data-goal]').forEach(el => el.onchange = () => { const a = el.dataset.goal.split('|'); setOverride(a[0], a[1], { goal: el.value }); renderWeek(); });
