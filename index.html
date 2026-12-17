@@ -7,7 +7,7 @@
 <style>
   body { font-family: sans-serif; margin: 0; color: #222; background: #f7f7f5; }
   .banner { position: sticky; top: 0; z-index: 10; background: #fff3cd; border-bottom: 2px solid #e0a800; padding: 10px 16px; font-weight: bold; }
-  main { max-width: 1180px; margin: 0 auto; padding: 16px 14px 60px; }
+  main { max-width: 1180px; margin: 0 auto; padding: 16px 14px 120px; }
   section { background: #fff; border: 1px solid #ddd; border-radius: 10px; padding: 14px; margin: 14px 0; }
   input, select, textarea { padding: 6px; box-sizing: border-box; }
   input[type=url], input[type=password] { width: 100%; }
@@ -27,8 +27,23 @@
   pre { background: #111; color: #eee; padding: 12px; border-radius: 8px; overflow-x: auto; white-space: pre-wrap; }
   .grid { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
   .grid label { display: flex; flex-direction: column; gap: 2px; font-size: 0.88em; }
+  .savebar { position: fixed; right: 14px; bottom: 14px; z-index: 30; display: flex; align-items: center; gap: 8px;
+    background: #fff; border: 1px solid #bbb; border-radius: 12px; padding: 10px 12px; box-shadow: 0 4px 18px rgba(0,0,0,.25); }
+  .savebar button { padding: 12px 16px; font-size: 1em; margin: 0; }
+  #btnSaveFloat { background: #1f6feb; color: #fff; border: 1px solid #1f6feb; border-radius: 8px; font-weight: bold; }
+  #btnSaveFloat.dirty { background: #d97706; border-color: #d97706; }
+  #dirtyMsg { font-size: 0.9em; color: #555; }
+  #dirtyMsg.dirty { color: #b45309; font-weight: bold; }
+  .modal-bg { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .modal-bg[hidden] { display: none; }
+  .modal { background: #fff; border-radius: 12px; padding: 20px; max-width: 480px; width: 100%; box-shadow: 0 8px 30px rgba(0,0,0,.3); }
+  .modal button { display: block; width: 100%; padding: 14px; margin: 10px 0 0; font-size: 1em; }
+  #btnFinishSave { background: #1f6feb; color: #fff; border: 1px solid #1f6feb; border-radius: 8px; font-weight: bold; }
+  #finishError { color: #b91c1c; font-weight: bold; }
+  #endedScreen { position: fixed; inset: 0; z-index: 50; background: #f7f7f5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; text-align: center; }
+  #endedScreen[hidden] { display: none; }
   @media print {
-    .banner, .noprint { display: none !important; }
+    .banner, .noprint, .savebar, .modal-bg, #endedScreen { display: none !important; }
     body { background: #fff; }
     section { border: none; padding: 0; }
     td select, td button, td input[type=checkbox] { display: none !important; }
@@ -90,7 +105,7 @@
     <h3>長期休み</h3>
     <div id="breaksBox"></div>
     <button id="btnAddBreak">長期休みを追加</button>
-    <p class="note">変更したら「学校Googleへ保存」を押してください。人数は印刷部数（人数＋予備）に使います。</p>
+    <p class="note">校時時刻は開始を入れると終了が自動で45分後になります（終了は手動で直すこともできます）。変更したら右下の「学校Googleへ保存」を押してください。人数は印刷部数（人数＋予備）に使います。</p>
   </section>
 
   <section id="tab-base" hidden>
@@ -114,6 +129,26 @@
     <pre id="draft">下書きはここに表示されます。</pre>
   </section>
 </main>
+<div class="savebar noprint">
+  <span id="dirtyMsg">保存済み</span>
+  <button id="btnSaveFloat">学校Googleへ保存</button>
+  <button id="btnFinish">終了</button>
+</div>
+<div class="modal-bg noprint" id="finishModal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="finishTitle">
+    <h2 id="finishTitle">未保存の変更があります</h2>
+    <p>変更事項がまだ学校Googleへ保存されていません。どうしますか。</p>
+    <p id="finishError"></p>
+    <button id="btnFinishSave">変更事項を保存して終わる</button>
+    <button id="btnFinishDiscard">そのまま終わる（保存せず）</button>
+    <button id="btnFinishCancel">戻る</button>
+  </div>
+</div>
+<div id="endedScreen" hidden>
+  <h1>終了しました</h1>
+  <p id="endedMsg">おつかれさまでした。このタブを閉じてください。</p>
+  <button id="btnResume">サイトに戻る</button>
+</div>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
@@ -121,6 +156,38 @@ const DAYS = ['月','火','水','木','金'];
 let core = loadCache() || defaultCore();
 let weekStart = mondayOf(new Date());
 let commonData = null;
+let dirty = false;
+let savedSnapshot = coreSnapshot();
+function coreSnapshot() {
+  const c = Object.assign({}, core);
+  delete c.revision;
+  return JSON.stringify(c);
+}
+function setDirty(v) {
+  dirty = !!v;
+  const msg = $('dirtyMsg'), btn = $('btnSaveFloat');
+  if (msg) { msg.textContent = dirty ? '未保存の変更があります' : '保存済み'; msg.classList.toggle('dirty', dirty); }
+  if (btn) btn.classList.toggle('dirty', dirty);
+}
+function refreshDirty() { setDirty(coreSnapshot() !== savedSnapshot); }
+function isEditableTarget(el) {
+  return el && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) &&
+    !['endpoint', 'token', 'paste'].includes(el.id);
+}
+document.addEventListener('input', e => { if (isEditableTarget(e.target)) setDirty(true); });
+document.addEventListener('change', e => {
+  if (isEditableTarget(e.target)) setTimeout(refreshDirty, 0);
+});
+document.addEventListener('click', e => {
+  const el = e.target;
+  if (el.id === 'btnAddSchool' || el.id === 'btnAddBreak' ||
+      el.hasAttribute('data-del-school') || el.hasAttribute('data-del-break')) {
+    setTimeout(refreshDirty, 0);
+  }
+});
+window.addEventListener('beforeunload', e => {
+  if (dirty) { e.preventDefault(); e.returnValue = ''; }
+});
 
 function defaultCore() {
   return { revision: 0, year: 2026, annualHours: { '3':35,'4':35,'5':70,'6':70 },
@@ -136,6 +203,17 @@ function fmtDate(d) { return d.getFullYear() + '-' + String(d.getMonth()+1).padS
 function mondayOf(d) { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); const w = (x.getDay()+6)%7; x.setDate(x.getDate()-w); return x; }
 function addDays(d, n) { const x = new Date(d); x.setDate(x.getDate()+n); return x; }
 function schoolById(id) { return core.schools.find(s => s.id === id) || null; }
+function addMinutes(timeStr, mins) {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(timeStr || ''));
+  if (!m) return '';
+  const total = (Number(m[1]) * 60 + Number(m[2]) + mins) % 1440;
+  return String(Math.floor(total / 60)).padStart(2, '0') + ':' + String(total % 60).padStart(2, '0');
+}
+function fillMissingEnds() {
+  core.schools.forEach(s => (s.periodTimes || []).forEach(t => {
+    if (t && t.start && !t.end) t.end = addMinutes(t.start, 45);
+  }));
+}
 
 /* 日本の祝日（振替・国民の休日含む、簡易計算） */
 function holidaysOf(year) {
@@ -223,10 +301,12 @@ $('btnLoad').onclick = async () => {
     const c = await jsonp('getAllCommon');
     if (c.ok) commonData = c.value;
     renderAll();
+    savedSnapshot = coreSnapshot(); setDirty(false);
     log('読み込みました。' + (d.value ? '' : '（学校Google側にまだデータがないため、この端末の内容を表示しています）'));
   } catch(e) { log('読み込み失敗: ' + e.message); }
 };
-$('btnSave').onclick = async () => {
+async function saveCore() {
+  fillMissingEnds();
   core.revision = Date.now();
   cache();
   log('保存中…（読み戻して確認します）');
@@ -235,11 +315,51 @@ $('btnSave').onclick = async () => {
     for (let i = 0; i < 4; i++) {
       await new Promise(r => setTimeout(r, 1500));
       const d = await jsonp('getTeacher', { key: 'core' });
-      if (d.ok && d.value && d.value.revision === core.revision) { log('保存OK（読み戻し一致）。'); return; }
+      if (d.ok && d.value && d.value.revision === core.revision) {
+        savedSnapshot = coreSnapshot(); setDirty(false);
+        log('保存OK（読み戻し一致）。');
+        return true;
+      }
     }
     log('保存を確認できませんでした。合言葉・再デプロイ（新バージョン）を確認して、もう一度保存してください。');
-  } catch(e) { log('保存失敗: ' + e.message); }
+    return false;
+  } catch(e) { log('保存失敗: ' + e.message); return false; }
+}
+$('btnSave').onclick = saveCore;
+$('btnSaveFloat').onclick = saveCore;
+
+/* 終了（未保存ならモーダルで選択） */
+function showEnded(msg) {
+  $('endedMsg').textContent = msg;
+  $('endedScreen').hidden = false;
+}
+$('btnFinish').onclick = () => {
+  refreshDirty();
+  if (!dirty) { showEnded('おつかれさまでした。このタブを閉じてください。'); return; }
+  $('finishError').textContent = '';
+  $('finishModal').hidden = false;
 };
+$('btnFinishCancel').onclick = () => { $('finishModal').hidden = true; };
+$('btnFinishDiscard').onclick = () => {
+  core = Object.assign(defaultCore(), JSON.parse(savedSnapshot));
+  cache(); renderAll(); setDirty(false);
+  $('finishModal').hidden = true;
+  showEnded('保存せずに終了しました。変更は元に戻しました。このタブを閉じてください。');
+};
+$('btnFinishSave').onclick = async () => {
+  const btns = [$('btnFinishSave'), $('btnFinishDiscard'), $('btnFinishCancel')];
+  btns.forEach(b => b.disabled = true);
+  $('finishError').textContent = '保存中…（読み戻して確認します）';
+  const ok = await saveCore();
+  btns.forEach(b => b.disabled = false);
+  if (ok) {
+    $('finishModal').hidden = true;
+    showEnded('保存して終了しました。おつかれさまでした。このタブを閉じてください。');
+  } else {
+    $('finishError').textContent = '保存できませんでした。上の接続欄の表示を確認して、もう一度試してください。';
+  }
+};
+$('btnResume').onclick = () => { $('endedScreen').hidden = true; };
 
 /* タブ */
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
@@ -276,7 +396,8 @@ function setOverride(dateStr, key, patch) {
 function periodTime(school, period) {
   const t = school && school.periodTimes && school.periodTimes[period-1];
   if (!t || (!t.start && !t.end)) return '';
-  return (t.start || '') + (t.end ? '–' + t.end : '');
+  const end = t.end || (t.start ? addMinutes(t.start, 45) : '');
+  return (t.start || '') + (end ? '–' + end : '');
 }
 function renderWeek() {
   const dates = [0,1,2,3,4].map(i => addDays(weekStart, i));
@@ -368,8 +489,9 @@ function renderSettings() {
     '<button data-del-school="' + si + '">この学校を削除</button></div>' +
     '<div class="grid">' + [1,2,3,4,5,6].map(p => {
       const t = (s.periodTimes || [])[p-1] || {};
+      const endVal = t.end || (t.start ? addMinutes(t.start, 45) : '');
       return '<label>' + p + '校時 開始<input type="time" data-pt="' + si + '|' + p + '|start" value="' + esc(t.start || '') + '"></label>' +
-             '<label>終了<input type="time" data-pt="' + si + '|' + p + '|end" value="' + esc(t.end || '') + '"></label>';
+             '<label>終了<input type="time" data-pt="' + si + '|' + p + '|end" value="' + esc(endVal) + '"></label>';
     }).join('') + '</div></section>'
   ).join('') || '<p class="note">兼務校が未登録です。「学校を追加」から入れてください。</p>';
   $('breaksBox').innerHTML = core.breaks.map((b, bi) =>
@@ -387,11 +509,22 @@ function renderSettings() {
     const a = el.dataset.head.split('|'), s = core.schools[a[0]];
     s.headcounts = s.headcounts || {}; s.headcounts[a[1]] = Number(el.value) || 0; cache();
   });
-  box.querySelectorAll('[data-pt]').forEach(el => el.onchange = () => {
-    const a = el.dataset.pt.split('|'), s = core.schools[a[0]];
-    s.periodTimes = s.periodTimes || [];
-    s.periodTimes[a[1]-1] = s.periodTimes[a[1]-1] || {};
-    s.periodTimes[a[1]-1][a[2]] = el.value; cache();
+  box.querySelectorAll('[data-pt]').forEach(el => {
+    const handler = () => {
+      const a = el.dataset.pt.split('|'), s = core.schools[a[0]];
+      s.periodTimes = s.periodTimes || [];
+      s.periodTimes[a[1]-1] = s.periodTimes[a[1]-1] || {};
+      s.periodTimes[a[1]-1][a[2]] = el.value;
+      if (a[2] === 'start' && el.value) {
+        const end = addMinutes(el.value, 45);
+        s.periodTimes[a[1]-1].end = end;
+        const endEl = box.querySelector('[data-pt="' + a[0] + '|' + a[1] + '|end"]');
+        if (endEl) endEl.value = end;
+      }
+      cache();
+    };
+    el.onchange = handler;
+    el.oninput = handler;
   });
   box.querySelectorAll('[data-del-school]').forEach(el => el.onclick = () => { core.schools.splice(Number(el.dataset.delSchool), 1); cache(); renderAll(); });
   box.querySelectorAll('[data-break]').forEach(el => el.onchange = () => {
