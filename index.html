@@ -178,7 +178,7 @@ $('token').value = localStorage.getItem('teacherHubToken') || '';
 function conn() {
   const base = $('endpoint').value.trim(), token = $('token').value;
   if (!/^https:\/\/script\.google\.com\//.test(base)) { log('URLが正しくありません。https://script.google.com/…/exec の形で貼ってください。'); return null; }
-  if (token.length < 16) { log('合言葉は16文字以上です。Code.gs の ACCESS_TOKEN と同じものを入れてください。'); return null; }
+  if (token.length < 10) { log('合言葉は10文字以上です。Code.gs の ACCESS_TOKEN と同じものを入れてください。'); return null; }
   return { base, token };
 }
 function jsonp(action, extra) {

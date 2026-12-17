@@ -24,7 +24,7 @@
 // 学校アカウントのメールアドレスの「@」より後ろに書き換える
 var ALLOWED_DOMAIN = 'example.ed.jp';
 
-// 合言葉：16文字以上の推測されにくい文字列に書き換える（画面側にも同じものを入れる）
+// 合言葉：10文字以上の推測されにくい文字列に書き換える（画面側にも同じものを入れる）
 var ACCESS_TOKEN = 'CHANGE_ME_TO_A_LONG_SECRET';
 
 // 共通データを編集できる管理者のメールアドレス（カンマ区切り）。自分の学校アカウントを入れる
@@ -42,7 +42,7 @@ function domainOk_(email) {
   return email !== '' && email.toLowerCase().endsWith('@' + ALLOWED_DOMAIN.toLowerCase());
 }
 function tokenOk_(token) {
-  if (!ACCESS_TOKEN || ACCESS_TOKEN === 'CHANGE_ME_TO_A_LONG_SECRET' || ACCESS_TOKEN.length < 16) return false;
+  if (!ACCESS_TOKEN || ACCESS_TOKEN === 'CHANGE_ME_TO_A_LONG_SECRET' || ACCESS_TOKEN.length < 10) return false;
   token = String(token || '');
   if (token.length !== ACCESS_TOKEN.length) return false;
   var diff = 0;
