@@ -100,6 +100,10 @@
       <button id="btnPrevWeek">前の週</button>
       <button id="btnThisWeek">今週</button>
       <button id="btnNextWeek">次の週</button>
+      <label>週へ移動 <select id="weekSelect" aria-label="表示する週を選ぶ"></select></label>
+      <button data-term="1">1学期</button>
+      <button data-term="2">2学期</button>
+      <button data-term="3">3学期</button>
       <button onclick="window.print()">週計画を印刷</button>
     </div>
     <p class="note noprint">めあては週間表には表示しませんが、各枠に入力でき、印刷には表示されます。Unitは「Unit1ー①」の形で入力できます。空白は印刷時に本当に空白になります（手書き用）。授業なしは時数外です。祝日・長期休みは自動で授業なしになります（枠の種類を変えれば例外にできます）。</p>
@@ -187,7 +191,7 @@ function setDirty(v) {
 function refreshDirty() { setDirty(coreSnapshot() !== savedSnapshot); }
 function isEditableTarget(el) {
   return el && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) &&
-    !['endpoint', 'token', 'paste'].includes(el.id);
+    !['endpoint', 'token', 'paste', 'weekSelect'].includes(el.id);
 }
 document.addEventListener('input', e => { if (isEditableTarget(e.target)) setDirty(true); });
 document.addEventListener('change', e => {
@@ -388,6 +392,91 @@ $('btnPrevWeek').onclick = () => { weekStart = addDays(weekStart, -7); renderWee
 $('btnThisWeek').onclick = () => { weekStart = mondayOf(new Date()); renderWeek(); };
 $('btnNextWeek').onclick = () => { weekStart = addDays(weekStart, 7); renderWeek(); };
 
+/* WEEKNAV-START 週移動（プルダウン・学期ボタン） */
+function schoolYearOf(d) { return d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1; }
+function listYear() {
+  const y = Number(core.year);
+  return (y >= 2000 && y <= 2100) ? y : schoolYearOf(new Date());
+}
+function parseDateStr(s) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || ''));
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
+}
+/* 長期休み（夏休み等）が登録されていれば、その終了翌日を学期開始に使う */
+function breakEndAfter(keyword, from, to) {
+  const cands = (core.breaks || []).filter(b => b && String(b.name || '').includes(keyword))
+    .map(b => ({ end: parseDateStr(b.end), common: !b.schoolId }))
+    .filter(x => x.end && x.end >= from && x.end <= to)
+    .sort((a, b) => (b.common - a.common) || (a.end - b.end));
+  return cands.length ? cands[0].end : null;
+}
+function termBoundaries(year) {
+  let b1 = new Date(year, 3, 1);            // 1学期: 4月〜
+  let b2 = new Date(year, 8, 1);            // 2学期: 9月〜（8月は夏休み）
+  let b3 = new Date(year + 1, 0, 1);        // 3学期: 1月〜
+  const springEnd = breakEndAfter('春', new Date(year, 2, 15), new Date(year, 3, 20));
+  if (springEnd && addDays(springEnd, 1) > b1) b1 = addDays(springEnd, 1);
+  const summerEnd = breakEndAfter('夏', new Date(year, 7, 10), new Date(year, 8, 20));
+  if (summerEnd) b2 = addDays(summerEnd, 1);
+  const winterEnd = breakEndAfter('冬', new Date(year, 11, 20), new Date(year + 1, 0, 20));
+  if (winterEnd && addDays(winterEnd, 1) > b3) b3 = addDays(winterEnd, 1);
+  return { 1: b1, 2: b2, 3: b3 };
+}
+function termLabelForDate(d, year) {
+  const b = termBoundaries(year);
+  if (d >= b[3]) return '3学期';
+  if (d >= b[2]) return '2学期';
+  if (d >= b[1]) return d.getMonth() === 7 ? '夏休み' : '1学期';
+  return (d.getMonth() === 2 || d.getMonth() === 3) ? '春休み' : '3学期';
+}
+function weekOptionLabel(monday, year) {
+  const fri = addDays(monday, 4), wed = addDays(monday, 2);
+  return (monday.getMonth() + 1) + '/' + monday.getDate() + '〜' +
+    (fri.getMonth() + 1) + '/' + fri.getDate() + '（' + termLabelForDate(wed, year) + '）';
+}
+function weeksOfSchoolYear(year) {
+  const weeks = [];
+  let mon = mondayOf(new Date(year, 3, 1));
+  const lastMon = mondayOf(new Date(year + 1, 2, 31));
+  while (mon <= lastMon) { weeks.push(mon); mon = addDays(mon, 7); }
+  return weeks;
+}
+function termFirstMonday(term, year) {
+  return mondayOf(termBoundaries(year)[term]);
+}
+/* WEEKNAV-END */
+function renderWeekNav() {
+  const sel = $('weekSelect');
+  if (!sel) return;
+  const year = listYear();
+  const weeks = weeksOfSchoolYear(year);
+  const curKey = fmtDate(weekStart);
+  let html = '', group = null;
+  if (!weeks.some(w => fmtDate(w) === curKey)) {
+    html += '<option value="' + curKey + '">' + weekOptionLabel(weekStart, schoolYearOf(weekStart)) + '（表示中）</option>';
+  }
+  weeks.forEach(w => {
+    const g = termLabelForDate(addDays(w, 2), year);
+    if (g !== group) {
+      if (group !== null) html += '</optgroup>';
+      html += '<optgroup label="' + year + '年度 ' + g + '">';
+      group = g;
+    }
+    html += '<option value="' + fmtDate(w) + '">' + weekOptionLabel(w, year) + '</option>';
+  });
+  if (group !== null) html += '</optgroup>';
+  sel.innerHTML = html;
+  sel.value = curKey;
+}
+$('weekSelect').onchange = () => {
+  const d = parseDateStr($('weekSelect').value);
+  if (d) { weekStart = mondayOf(d); renderWeek(); }
+};
+document.querySelectorAll('[data-term]').forEach(b => b.onclick = () => {
+  weekStart = termFirstMonday(Number(b.dataset.term), listYear());
+  renderWeek();
+});
+
 function slotFor(dateStr, dayIdx, period) {
   const key = (dayIdx+1) + '-' + period;
   const ov = (core.overrides[dateStr] || {})[key];
@@ -417,6 +506,7 @@ function periodTime(school, period) {
 function renderWeek() {
   const dates = [0,1,2,3,4].map(i => addDays(weekStart, i));
   $('weekLabel').textContent = fmtDate(dates[0]) + ' 〜 ' + fmtDate(dates[4]);
+  renderWeekNav();
   const todayStr = fmtDate(new Date());
   let html = '<tr><th>校時</th>' + dates.map((d,i) => {
     const ds = fmtDate(d), hol = holidayName(ds);
@@ -550,7 +640,7 @@ function renderSettings() {
   });
   box.querySelectorAll('[data-del-break]').forEach(el => el.onclick = () => { core.breaks.splice(Number(el.dataset.delBreak), 1); cache(); renderAll(); });
 }
-$('setYear').onchange = () => { core.year = Number($('setYear').value) || core.year; cache(); };
+$('setYear').onchange = () => { core.year = Number($('setYear').value) || core.year; cache(); renderWeek(); };
 $('setHours34').onchange = () => { core.annualHours['3'] = core.annualHours['4'] = Number($('setHours34').value) || 35; cache(); };
 $('setHours56').onchange = () => { core.annualHours['5'] = core.annualHours['6'] = Number($('setHours56').value) || 70; cache(); };
 $('btnAddSchool').onclick = () => {
