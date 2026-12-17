@@ -42,20 +42,35 @@
   #finishError { color: #b91c1c; font-weight: bold; }
   #endedScreen { position: fixed; inset: 0; z-index: 50; background: #f7f7f5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; text-align: center; }
   #endedScreen[hidden] { display: none; }
+  .print-only { display: none; }
+  @page { size: A4 portrait; margin: 8mm; }
   @media print {
-    .banner, .noprint, .savebar, .modal-bg, #endedScreen { display: none !important; }
+    .banner, .noprint, .savebar, .modal-bg, #endedScreen,
+    #tab-settings, #tab-base, #tab-progress, #tab-ai, #todayBox { display: none !important; }
     body { background: #fff; }
-    section { border: none; padding: 0; }
-    td select, td button, td input[type=checkbox] { display: none !important; }
-    td .unit { border: none; }
+    main { max-width: none; margin: 0; padding: 0; }
+    section { border: none; padding: 0; margin: 0; }
+    #tab-week { display: block !important; }
+    #tab-week h2 { font-size: 14pt; margin: 0 0 3mm; }
+    #weekTable { table-layout: fixed; width: 100%; height: 258mm; }
+    #weekTable th, #weekTable td { padding: 1.5mm; font-size: 10pt; line-height: 1.35; overflow: hidden; }
+    #weekTable tr:first-child th { height: 11mm; }
+    #weekTable tr:nth-child(2) td, #weekTable tr:nth-child(2) th { height: 15mm; }
+    #weekTable th:first-child { width: 14mm; }
+    td select, td button, td input[type=checkbox], td label { display: none !important; }
+    td .unit { border: none; padding: 0; font-size: 10pt; background: transparent; }
+    td.blank > * { display: none !important; }
+    .print-only { display: block; }
+    .print-goal { margin-top: 1mm; white-space: pre-wrap; word-break: break-word; }
+    .print-goal::before { content: "めあて："; font-weight: bold; }
   }
 </style>
 </head>
 <body>
 <div class="banner">⚠ このサイトには、児童・保護者・職員の個人データ（氏名・成績など）を入力しないでください。人数・進度など、個人が特定できない情報のみ登録してください。</div>
 <main>
-  <h1>教員用サイト</h1>
-  <p class="note">児童用サイトとは別の先生専用サイトです。画面はGitHub Pages、実データは学校Google側（ドメイン限定Apps Script＋スプレッドシート）で保護します。読み取りはJSONP、保存はPOST＋読み戻し確認です。</p>
+  <h1 class="noprint">教員用サイト</h1>
+  <p class="note noprint">児童用サイトとは別の先生専用サイトです。画面はGitHub Pages、実データは学校Google側（ドメイン限定Apps Script＋スプレッドシート）で保護します。読み取りはJSONP、保存はPOST＋読み戻し確認です。</p>
 
   <section class="noprint">
     <h2>接続・ログイン確認</h2>
@@ -87,7 +102,7 @@
       <button id="btnNextWeek">次の週</button>
       <button onclick="window.print()">週計画を印刷</button>
     </div>
-    <p class="note">めあては表示しません。Unitは「Unit1ー①」の形で入力できます。空白は印刷時に本当に空白になります（手書き用）。授業なしは時数外です。祝日・長期休みは自動で授業なしになります（枠の種類を変えれば例外にできます）。</p>
+    <p class="note noprint">めあては週間表には表示しませんが、各枠に入力でき、印刷には表示されます。Unitは「Unit1ー①」の形で入力できます。空白は印刷時に本当に空白になります（手書き用）。授業なしは時数外です。祝日・長期休みは自動で授業なしになります（枠の種類を変えれば例外にできます）。</p>
     <div id="todayBox"></div>
     <div style="overflow-x:auto"><table id="weekTable"></table></div>
   </section>
@@ -385,7 +400,7 @@ function slotFor(dateStr, dayIdx, period) {
     else if (holidayName(dateStr) || breakName(dateStr, schoolId)) type = 'none';
     else type = 'lesson';
   }
-  return { key, type, schoolId, grade, unit: (ov && ov.unit) || '', memo: (ov && ov.memo) || '',
+  return { key, type, schoolId, grade, unit: (ov && ov.unit) || '', goal: (ov && ov.goal) || '', memo: (ov && ov.memo) || '',
            autoNone: !ov && type === 'none' && !!schoolId };
 }
 function setOverride(dateStr, key, patch) {
@@ -429,6 +444,8 @@ function renderWeek() {
       }
       if (s.type === 'lesson') {
         html += '<input class="unit" data-unit="' + ds + '|' + s.key + '" value="' + esc(s.unit) + '" placeholder="Unit1ー①">';
+        html += '<input class="unit noprint" data-goal="' + ds + '|' + s.key + '" value="' + esc(s.goal) + '" placeholder="めあて（印刷に表示）">';
+        if (s.goal) html += '<div class="print-only print-goal">' + esc(s.goal) + '</div>';
         html += '<label class="small"><input type="checkbox" data-done="' + doneKey + '" data-school="' + esc(s.schoolId) + '" data-grade="' + esc(s.grade) + '"' + (done ? ' checked' : '') + '> 実施済み</label>';
       }
       if (s.type === 'blank') {
@@ -447,6 +464,7 @@ function renderWeek() {
   $('weekTable').innerHTML = html;
   $('weekTable').querySelectorAll('[data-event]').forEach(el => el.onchange = () => { core.events[el.dataset.event] = el.value; cache(); });
   $('weekTable').querySelectorAll('[data-unit]').forEach(el => el.onchange = () => { const a = el.dataset.unit.split('|'); setOverride(a[0], a[1], { unit: el.value }); });
+  $('weekTable').querySelectorAll('[data-goal]').forEach(el => el.onchange = () => { const a = el.dataset.goal.split('|'); setOverride(a[0], a[1], { goal: el.value }); renderWeek(); });
   $('weekTable').querySelectorAll('[data-memo]').forEach(el => el.onchange = () => { const a = el.dataset.memo.split('|'); setOverride(a[0], a[1], { memo: el.value }); });
   $('weekTable').querySelectorAll('[data-type]').forEach(el => el.onchange = () => {
     const a = el.dataset.type.split('|');
