@@ -43,7 +43,10 @@
   #endedScreen { position: fixed; inset: 0; z-index: 50; background: #f7f7f5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; text-align: center; }
   #endedScreen[hidden] { display: none; }
   .print-only { display: none; }
-  @page { size: A4 portrait; margin: 8mm; }
+  #weekTable tr.lunch-row th, #weekTable tr.lunch-row td { background: #fff8e1; font-weight: bold; }
+  #weekMemo { min-height: 70px; }
+  /* 左辺はファイルに綴じるため左余白を広めに */
+  @page { size: A4 portrait; margin: 6mm 7mm 6mm 19mm; }
   @media print {
     .banner, .noprint, .savebar, .modal-bg, #endedScreen,
     #tab-settings, #tab-base, #tab-progress, #tab-ai, #todayBox { display: none !important; }
@@ -52,10 +55,16 @@
     section { border: none; padding: 0; margin: 0; }
     #tab-week { display: block !important; }
     #tab-week h2 { font-size: 14pt; margin: 0 0 3mm; }
-    #weekTable { table-layout: fixed; width: 100%; height: 258mm; }
-    #weekTable th, #weekTable td { padding: 1.5mm; font-size: 10pt; line-height: 1.35; overflow: hidden; }
-    #weekTable tr:first-child th { height: 11mm; }
-    #weekTable tr:nth-child(2) td, #weekTable tr:nth-child(2) th { height: 15mm; }
+    #weekTable { table-layout: fixed; width: 100%; height: 232mm; }
+    #weekTable th, #weekTable td { padding: 1.5mm; font-size: 9.5pt; line-height: 1.35; overflow: hidden; }
+    #weekTable tr:first-child th { height: 10mm; }
+    #weekTable tr:nth-child(2) td, #weekTable tr:nth-child(2) th { height: 13mm; }
+    #weekTable tr.lunch-row th, #weekTable tr.lunch-row td { height: 9mm; }
+    #memoBox { margin-top: 3mm; }
+    .print-memo-title { font-weight: bold; font-size: 10pt; margin-bottom: 1mm; }
+    .print-memo-body { height: 32mm; border: 1px solid #999; padding: 0 2mm; font-size: 10pt;
+      line-height: 8mm; white-space: pre-wrap; word-break: break-word; overflow: hidden;
+      background: repeating-linear-gradient(to bottom, transparent 0, transparent calc(8mm - 1px), #ccc calc(8mm - 1px), #ccc 8mm); }
     #weekTable th:first-child { width: 14mm; }
     td select, td button, td input[type=checkbox], td label { display: none !important; }
     td .unit { border: none; padding: 0; font-size: 10pt; background: transparent; }
@@ -109,6 +118,13 @@
     <p class="note noprint">めあては週間表には表示しませんが、各枠に入力でき、印刷には表示されます。Unitは「Unit1ー①」の形で入力できます。空白は印刷時に本当に空白になります（手書き用）。授業なしは時数外です。祝日・長期休みは自動で授業なしになります（枠の種類を変えれば例外にできます）。</p>
     <div id="todayBox"></div>
     <div style="overflow-x:auto"><table id="weekTable"></table></div>
+    <div id="memoBox">
+      <label class="noprint">放課後・メモ（この週）<textarea id="weekMemo" placeholder="放課後にすること、メモなど（印刷では表の下に表示されます）"></textarea></label>
+      <div class="print-only" id="printMemo">
+        <div class="print-memo-title">放課後・メモ</div>
+        <div class="print-memo-body" id="printMemoBody"></div>
+      </div>
+    </div>
   </section>
 
   <section id="tab-settings" hidden>
@@ -121,6 +137,8 @@
     <h3>兼務校</h3>
     <div id="schoolsBox"></div>
     <button id="btnAddSchool">学校を追加</button>
+    <h3>給食（曜日ごとに食べる学校）</h3>
+    <div id="lunchBox" class="grid"></div>
     <h3>長期休み</h3>
     <div id="breaksBox"></div>
     <button id="btnAddBreak">長期休みを追加</button>
@@ -173,6 +191,8 @@
 const $ = id => document.getElementById(id);
 const DAYS = ['月','火','水','木','金'];
 let core = loadCache() || defaultCore();
+core.lunch = core.lunch || {};
+core.weekMemos = core.weekMemos || {};
 let weekStart = mondayOf(new Date());
 let commonData = null;
 let dirty = false;
@@ -210,7 +230,7 @@ window.addEventListener('beforeunload', e => {
 
 function defaultCore() {
   return { revision: 0, year: 2026, annualHours: { '3':35,'4':35,'5':70,'6':70 },
-    schools: [], breaks: [], base: {}, overrides: {}, done: {}, events: {} };
+    schools: [], breaks: [], base: {}, overrides: {}, done: {}, events: {}, lunch: {}, weekMemos: {} };
 }
 function loadCache() {
   try { return JSON.parse(localStorage.getItem('teacherHubCoreCache') || 'null'); } catch(e) { return null; }
@@ -476,6 +496,12 @@ document.querySelectorAll('[data-term]').forEach(b => b.onclick = () => {
   weekStart = termFirstMonday(Number(b.dataset.term), listYear());
   renderWeek();
 });
+$('weekMemo').addEventListener('input', () => {
+  core.weekMemos = core.weekMemos || {};
+  core.weekMemos[fmtDate(weekStart)] = $('weekMemo').value;
+  $('printMemoBody').textContent = $('weekMemo').value;
+  cache();
+});
 
 function slotFor(dateStr, dayIdx, period) {
   const key = (dayIdx+1) + '-' + period;
@@ -550,8 +576,17 @@ function renderWeek() {
       html += '</td>';
     });
     html += '</tr>';
+    if (p === 4) {
+      html += '<tr class="lunch-row"><th>給食</th>' + dates.map((d, i) => {
+        const school = schoolById((core.lunch || {})[i + 1]);
+        return '<td>' + (school ? esc(school.name) : '—') + '</td>';
+      }).join('') + '</tr>';
+    }
   }
   $('weekTable').innerHTML = html;
+  const memo = (core.weekMemos || {})[fmtDate(weekStart)] || '';
+  if ($('weekMemo').value !== memo) $('weekMemo').value = memo;
+  $('printMemoBody').textContent = memo;
   $('weekTable').querySelectorAll('[data-event]').forEach(el => el.onchange = () => { core.events[el.dataset.event] = el.value; cache(); });
   $('weekTable').querySelectorAll('[data-unit]').forEach(el => el.onchange = () => { const a = el.dataset.unit.split('|'); setOverride(a[0], a[1], { unit: el.value }); });
   $('weekTable').querySelectorAll('[data-goal]').forEach(el => el.onchange = () => { const a = el.dataset.goal.split('|'); setOverride(a[0], a[1], { goal: el.value }); renderWeek(); });
@@ -602,6 +637,18 @@ function renderSettings() {
              '<label>終了<input type="time" data-pt="' + si + '|' + p + '|end" value="' + esc(endVal) + '"></label>';
     }).join('') + '</div></section>'
   ).join('') || '<p class="note">兼務校が未登録です。「学校を追加」から入れてください。</p>';
+  $('lunchBox').innerHTML = DAYS.map((day, i) => {
+    const cur = schoolById((core.lunch || {})[i + 1]) ? core.lunch[i + 1] : '';
+    return '<label>' + day + '曜日<select data-lunch-day="' + (i + 1) + '"><option value="">なし</option>' +
+      core.schools.map(s => '<option value="' + esc(s.id) + '"' + (cur === s.id ? ' selected' : '') + '>' + esc(s.name || '(学校名未入力)') + '</option>').join('') +
+      '</select></label>';
+  }).join('');
+  $('lunchBox').querySelectorAll('[data-lunch-day]').forEach(el => el.onchange = () => {
+    core.lunch = core.lunch || {};
+    if (el.value) core.lunch[el.dataset.lunchDay] = el.value;
+    else delete core.lunch[el.dataset.lunchDay];
+    cache(); renderWeek();
+  });
   $('breaksBox').innerHTML = core.breaks.map((b, bi) =>
     '<div class="grid"><label>名前<input data-break="' + bi + '|name" value="' + esc(b.name) + '" placeholder="冬休み"></label>' +
     '<label>開始<input type="date" data-break="' + bi + '|start" value="' + esc(b.start) + '"></label>' +
