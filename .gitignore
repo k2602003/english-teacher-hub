@@ -1,0 +1,11 @@
+# 実データ・認証情報は絶対にこのリポジトリに入れない
+*.json
+!package.json
+*.xlsx
+*.csv
+*.pdf
+.env
+.env.*
+*secret*
+*credential*
+backup*
