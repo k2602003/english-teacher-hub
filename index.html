@@ -3,145 +3,473 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>教員用サイト（準備中）</title>
+<title>教員用サイト</title>
 <style>
   body { font-family: sans-serif; margin: 0; color: #222; background: #f7f7f5; }
-  .banner { background: #fff3cd; border-bottom: 2px solid #e0a800; padding: 10px 16px; font-weight: bold; }
-  main { max-width: 860px; margin: 0 auto; padding: 20px 16px 60px; }
-  section { background: #fff; border: 1px solid #ddd; border-radius: 10px; padding: 16px; margin: 16px 0; }
-  input[type=url] { width: 100%; box-sizing: border-box; padding: 8px; }
-  textarea { width: 100%; box-sizing: border-box; min-height: 140px; padding: 8px; }
-  button { padding: 8px 14px; margin: 6px 6px 6px 0; cursor: pointer; }
-  pre { background: #111; color: #eee; padding: 12px; border-radius: 8px; overflow-x: auto; white-space: pre-wrap; }
+  .banner { position: sticky; top: 0; z-index: 10; background: #fff3cd; border-bottom: 2px solid #e0a800; padding: 10px 16px; font-weight: bold; }
+  main { max-width: 1180px; margin: 0 auto; padding: 16px 14px 60px; }
+  section { background: #fff; border: 1px solid #ddd; border-radius: 10px; padding: 14px; margin: 14px 0; }
+  input, select, textarea { padding: 6px; box-sizing: border-box; }
+  input[type=url], input[type=password] { width: 100%; }
+  textarea { width: 100%; min-height: 130px; }
+  button { padding: 7px 12px; margin: 4px 4px 4px 0; cursor: pointer; }
+  button.active { background: #1f6feb; color: #fff; border-color: #1f6feb; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border: 1px solid #ccc; padding: 6px; vertical-align: top; font-size: 0.92em; }
+  th { background: #eef2f7; }
+  td.today { background: #fff8e1; }
+  td.none { background: #f0f0f0; color: #888; }
+  td.blank { background: #fdfdfd; min-height: 70px; }
   .note { color: #555; font-size: 0.92em; }
+  .small { font-size: 0.85em; color: #555; }
+  .slot-title { font-weight: bold; }
+  .unit { width: 100%; margin-top: 4px; }
+  pre { background: #111; color: #eee; padding: 12px; border-radius: 8px; overflow-x: auto; white-space: pre-wrap; }
+  .grid { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+  .grid label { display: flex; flex-direction: column; gap: 2px; font-size: 0.88em; }
+  @media print {
+    .banner, .noprint { display: none !important; }
+    body { background: #fff; }
+    section { border: none; padding: 0; }
+    td select, td button, td input[type=checkbox] { display: none !important; }
+    td .unit { border: none; }
+  }
 </style>
 </head>
 <body>
 <div class="banner">⚠ このサイトには、児童・保護者・職員の個人データ（氏名・成績など）を入力しないでください。人数・進度など、個人が特定できない情報のみ登録してください。</div>
 <main>
-  <h1>教員用サイト（準備中）</h1>
-  <p>児童用サイトとは別の、先生専用のサイトです。画面はここ（GitHub Pages）に置き、実データは学校Google側で保護します。このページ自体には実データは入っていません。</p>
+  <h1>教員用サイト</h1>
+  <p class="note">児童用サイトとは別の先生専用サイトです。画面はGitHub Pages、実データは学校Google側（ドメイン限定Apps Script＋スプレッドシート）で保護します。読み取りはJSONP、保存はPOST＋読み戻し確認です。</p>
 
-  <section>
-    <h2>1. 学校Googleとの接続テスト</h2>
-    <p class="note">学校アカウントでデプロイしたApps ScriptウェブアプリのURL（…/exec）を貼ってください。URLはこの端末の中だけに保存され、GitHubには送られません。手順は SETUP.md を参照。</p>
-    <input type="url" id="endpoint" placeholder="https://script.google.com/a/macros/…/exec">
+  <section class="noprint">
+    <h2>接続・ログイン確認</h2>
+    <label>Apps Script URL（…/exec）<input type="url" id="endpoint" placeholder="https://script.google.com/a/macros/…/exec"></label>
+    <label>合言葉（Code.gs の ACCESS_TOKEN と同じもの）<input type="password" id="token" autocomplete="off"></label>
     <div>
-      <button id="btnSave">URLをこの端末に保存</button>
-      <button id="btnFetch">テストA：fetchで接続</button>
-      <button id="btnJsonp">テストB：JSONPで接続</button>
-      <button id="btnOpen">テストC：URLを直接開く</button>
-      <button id="btnWrite">テストD：書き込みテスト</button>
+      <button id="btnSaveConn">URLと合言葉をこの端末に保存</button>
+      <button id="btnWhoami">ログイン確認</button>
+      <button id="btnLoad">学校Googleから読み込む</button>
+      <button id="btnSave">学校Googleへ保存</button>
     </div>
-    <p class="note">テストDは、ランダムなテスト用文字列を学校Google側へ送って保存し、読み戻して一致するか確かめます（実データは送りません）。実行前に、SETUP.md の手順で Code.gs の貼り替えと再デプロイが必要です。</p>
-    <pre id="log">結果はここに表示されます。</pre>
+    <p class="note">URLと合言葉はこの端末の中だけに保存され、GitHubには送られません。保存後は読み戻して一致を確認します。</p>
+    <pre id="log">未接続です。URLと合言葉を入れて「ログイン確認」を押してください。</pre>
   </section>
 
-  <section>
-    <h2>2. AIで作ったものの貼り付け・取り込み（下書き確認）</h2>
-    <p class="note">問題・ルーブリック英語版などは Gemini / ChatGPT / Muse で作り、ここに貼り付けます。貼り付けた内容はまず下書きとして表示し、確認・修正してから反映します（サイト内での自動生成はしません）。</p>
-    <textarea id="paste" placeholder="ここに貼り付け"></textarea>
-    <div>
-      <button id="btnDraft">下書きとして表示</button>
+  <nav class="noprint">
+    <button data-tab="week" class="active">週間・今日</button>
+    <button data-tab="settings">設定</button>
+    <button data-tab="base">基本時間割</button>
+    <button data-tab="progress">進度</button>
+    <button data-tab="ai">AI貼り付け</button>
+  </nav>
+
+  <section id="tab-week">
+    <h2>週間予定 <span id="weekLabel" class="small"></span></h2>
+    <div class="noprint">
+      <button id="btnPrevWeek">前の週</button>
+      <button id="btnThisWeek">今週</button>
+      <button id="btnNextWeek">次の週</button>
+      <button onclick="window.print()">週計画を印刷</button>
     </div>
-    <pre id="draft">下書きはここに表示されます。学校Google側と接続できるまでは保存されません。</pre>
+    <p class="note">めあては表示しません。Unitは「Unit1ー①」の形で入力できます。空白は印刷時に本当に空白になります（手書き用）。授業なしは時数外です。祝日・長期休みは自動で授業なしになります（枠の種類を変えれば例外にできます）。</p>
+    <div id="todayBox"></div>
+    <div style="overflow-x:auto"><table id="weekTable"></table></div>
+  </section>
+
+  <section id="tab-settings" hidden>
+    <h2>設定（兼務校・人数・校時時刻・長期休み）</h2>
+    <div class="grid">
+      <label>年度<input type="number" id="setYear" style="width:90px"></label>
+      <label>3・4年 年間時数<input type="number" id="setHours34" style="width:80px"></label>
+      <label>5・6年 年間時数<input type="number" id="setHours56" style="width:80px"></label>
+    </div>
+    <h3>兼務校</h3>
+    <div id="schoolsBox"></div>
+    <button id="btnAddSchool">学校を追加</button>
+    <h3>長期休み</h3>
+    <div id="breaksBox"></div>
+    <button id="btnAddBreak">長期休みを追加</button>
+    <p class="note">変更したら「学校Googleへ保存」を押してください。人数は印刷部数（人数＋予備）に使います。</p>
+  </section>
+
+  <section id="tab-base" hidden>
+    <h2>基本時間割（月〜金・1〜6校時）</h2>
+    <p class="note">ここで決めた枠がすべての週に自動で入ります。週ごとの変更は週間予定側で、その週だけ変えられます。</p>
+    <div style="overflow-x:auto"><table id="baseTable"></table></div>
+  </section>
+
+  <section id="tab-progress" hidden>
+    <h2>進度・達成度</h2>
+    <div id="progressBox"></div>
+    <h3>共通データ</h3>
+    <p class="note" id="commonBox">未読み込みです。「学校Googleから読み込む」で単元計画・Can-do・ルーブリック・共通教材の登録状況を確認できます（編集は次の段階）。</p>
+  </section>
+
+  <section id="tab-ai" class="noprint" hidden>
+    <h2>AIで作ったものの貼り付け・取り込み（下書き確認）</h2>
+    <p class="note">問題・ルーブリック英語版などは Gemini / ChatGPT / Muse で作り、ここに貼り付けます。まず下書きとして表示し、確認・修正してから反映します（サイト内での自動生成はしません）。</p>
+    <textarea id="paste" placeholder="ここに貼り付け"></textarea>
+    <div><button id="btnDraft">下書きとして表示</button></div>
+    <pre id="draft">下書きはここに表示されます。</pre>
   </section>
 </main>
 <script>
-  const logEl = document.getElementById('log');
-  const endpointEl = document.getElementById('endpoint');
-  endpointEl.value = localStorage.getItem('teacherHubEndpoint') || '';
-  function log(msg) { logEl.textContent = msg; }
-  function endpoint() {
-    const v = endpointEl.value.trim();
-    if (!/^https:\/\/script\.google\.com\//.test(v)) { log('URLが正しくありません。https://script.google.com/…/exec の形で貼ってください。'); return null; }
-    return v;
+'use strict';
+const $ = id => document.getElementById(id);
+const DAYS = ['月','火','水','木','金'];
+let core = loadCache() || defaultCore();
+let weekStart = mondayOf(new Date());
+let commonData = null;
+
+function defaultCore() {
+  return { revision: 0, year: 2026, annualHours: { '3':35,'4':35,'5':70,'6':70 },
+    schools: [], breaks: [], base: {}, overrides: {}, done: {}, events: {} };
+}
+function loadCache() {
+  try { return JSON.parse(localStorage.getItem('teacherHubCoreCache') || 'null'); } catch(e) { return null; }
+}
+function cache() { localStorage.setItem('teacherHubCoreCache', JSON.stringify(core)); }
+function log(msg) { $('log').textContent = msg; }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function fmtDate(d) { return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
+function mondayOf(d) { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); const w = (x.getDay()+6)%7; x.setDate(x.getDate()-w); return x; }
+function addDays(d, n) { const x = new Date(d); x.setDate(x.getDate()+n); return x; }
+function schoolById(id) { return core.schools.find(s => s.id === id) || null; }
+
+/* 日本の祝日（振替・国民の休日含む、簡易計算） */
+function holidaysOf(year) {
+  const h = {};
+  const add = (m, d, name) => { h[fmtDate(new Date(year, m-1, d))] = name; };
+  const nthMon = (m, n) => { const d = new Date(year, m-1, 1); const off = (8 - d.getDay()) % 7; return 1 + off + (n-1)*7; };
+  add(1,1,'元日'); add(1,nthMon(1,2),'成人の日'); add(2,11,'建国記念の日'); add(2,23,'天皇誕生日');
+  add(3, Math.floor(20.8431 + 0.242194*(year-1980) - Math.floor((year-1980)/4)), '春分の日');
+  add(4,29,'昭和の日'); add(5,3,'憲法記念日'); add(5,4,'みどりの日'); add(5,5,'こどもの日');
+  add(7,nthMon(7,3),'海の日'); add(8,11,'山の日'); add(9,nthMon(9,3),'敬老の日');
+  add(9, Math.floor(23.2488 + 0.242194*(year-1980) - Math.floor((year-1980)/4)), '秋分の日');
+  add(10,nthMon(10,2),'スポーツの日'); add(11,3,'文化の日'); add(11,23,'勤労感謝の日');
+  // 国民の休日（祝日に挟まれた平日）
+  for (let i = 0; i < 366; i++) {
+    const d = addDays(new Date(year,0,1), i); if (d.getFullYear() !== year) break;
+    const k = fmtDate(d);
+    if (!h[k] && d.getDay() !== 0 && h[fmtDate(addDays(d,-1))] && h[fmtDate(addDays(d,1))]) h[k] = '国民の休日';
   }
-  document.getElementById('btnSave').onclick = () => {
-    if (!endpoint()) return;
-    localStorage.setItem('teacherHubEndpoint', endpointEl.value.trim());
-    log('保存しました（この端末の中だけ）。');
-  };
-  document.getElementById('btnFetch').onclick = async () => {
-    const base = endpoint(); if (!base) return;
-    log('テストA 実行中…');
-    try {
-      const res = await fetch(base + '?action=whoami', { credentials: 'include' });
-      const text = await res.text();
-      log('テストA 成功（status ' + res.status + '）\n' + text.slice(0, 500));
-    } catch (e) {
-      log('テストA 失敗: ' + e.message + '\n（CORSで読めない可能性があります。テストBも試してください）');
-    }
-  };
-  function jsonp(base, action) {
-    return new Promise((resolve, reject) => {
-      const cb = 'teacherHubCb' + Date.now() + Math.floor(Math.random() * 100000);
-      const script = document.createElement('script');
-      const timer = setTimeout(() => { cleanup(); reject(new Error('時間切れ（ログイン画面に飛ばされている、または管理設定で止められている可能性）')); }, 15000);
-      function cleanup() { clearTimeout(timer); delete window[cb]; script.remove(); }
-      window[cb] = (data) => { cleanup(); resolve(data); };
-      script.onerror = () => { cleanup(); reject(new Error('読み込みエラー')); };
-      script.src = base + '?action=' + action + '&callback=' + cb;
-      document.body.appendChild(script);
-    });
-  }
-  document.getElementById('btnJsonp').onclick = async () => {
-    const base = endpoint(); if (!base) return;
-    log('テストB 実行中…');
-    try {
-      const data = await jsonp(base, 'whoami');
-      log('テストB 成功\n' + JSON.stringify(data, null, 2));
-    } catch (e) {
-      log('テストB 失敗: ' + e.message);
-    }
-  };
-  document.getElementById('btnWrite').onclick = async () => {
-    const base = endpoint(); if (!base) return;
-    const value = 'test-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10);
-    log('テストD 実行中…\n送信する文字列: ' + value);
-    try {
-      // プリフライトを避けるため no-cors + text/plain で送る（応答は読めないので読み戻しで確認する）
-      await fetch(base, {
-        method: 'POST',
-        mode: 'no-cors',
-        credentials: 'include',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action: 'writeTest', value: value })
-      });
-    } catch (e) {
-      log('テストD 失敗: 送信エラー ' + e.message);
-      return;
-    }
-    for (let attempt = 1; attempt <= 3; attempt++) {
+  // 振替休日（日曜の祝日）
+  Object.keys(h).slice().forEach(k => {
+    const d = new Date(k + 'T00:00:00');
+    if (d.getDay() === 0) { let n = addDays(d,1); while (h[fmtDate(n)]) n = addDays(n,1); h[fmtDate(n)] = '振替休日'; }
+  });
+  return h;
+}
+let holidayCache = {};
+function holidayName(dateStr) {
+  const y = Number(dateStr.slice(0,4));
+  if (!holidayCache[y]) holidayCache[y] = holidaysOf(y);
+  return holidayCache[y][dateStr] || '';
+}
+function breakName(dateStr, schoolId) {
+  const b = core.breaks.find(b => b.start <= dateStr && dateStr <= b.end && (!b.schoolId || b.schoolId === schoolId));
+  return b ? b.name : '';
+}
+
+/* 接続（JSONP読み取り／POST no-cors書き込み＋読み戻し） */
+$('endpoint').value = localStorage.getItem('teacherHubEndpoint') || '';
+$('token').value = localStorage.getItem('teacherHubToken') || '';
+function conn() {
+  const base = $('endpoint').value.trim(), token = $('token').value;
+  if (!/^https:\/\/script\.google\.com\//.test(base)) { log('URLが正しくありません。https://script.google.com/…/exec の形で貼ってください。'); return null; }
+  if (token.length < 16) { log('合言葉は16文字以上です。Code.gs の ACCESS_TOKEN と同じものを入れてください。'); return null; }
+  return { base, token };
+}
+function jsonp(action, extra) {
+  const c = conn(); if (!c) return Promise.reject(new Error('接続情報が未入力です'));
+  return new Promise((resolve, reject) => {
+    const cb = 'teacherHubCb' + Date.now() + Math.floor(Math.random()*100000);
+    const script = document.createElement('script');
+    const timer = setTimeout(() => { cleanup(); reject(new Error('時間切れ（学校アカウントでログインしているか、URL・合言葉を確認してください）')); }, 20000);
+    function cleanup() { clearTimeout(timer); delete window[cb]; script.remove(); }
+    window[cb] = data => { cleanup(); resolve(data); };
+    script.onerror = () => { cleanup(); reject(new Error('読み込みエラー')); };
+    const q = new URLSearchParams(Object.assign({ action, token: c.token, callback: cb }, extra || {}));
+    script.src = c.base + '?' + q.toString();
+    document.body.appendChild(script);
+  });
+}
+async function post(body) {
+  const c = conn(); if (!c) throw new Error('接続情報が未入力です');
+  await fetch(c.base, { method: 'POST', mode: 'no-cors', credentials: 'include',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(Object.assign({ token: c.token }, body)) });
+}
+$('btnSaveConn').onclick = () => {
+  if (!conn()) return;
+  localStorage.setItem('teacherHubEndpoint', $('endpoint').value.trim());
+  localStorage.setItem('teacherHubToken', $('token').value);
+  log('URLと合言葉をこの端末に保存しました。');
+};
+$('btnWhoami').onclick = async () => {
+  log('ログイン確認中…');
+  try {
+    const d = await jsonp('whoami');
+    log(d.ok ? 'ログインOK: ' + d.email + (d.isAdmin ? '（管理者）' : '') : '失敗: ' + JSON.stringify(d));
+  } catch(e) { log('失敗: ' + e.message); }
+};
+$('btnLoad').onclick = async () => {
+  log('読み込み中…');
+  try {
+    const d = await jsonp('getTeacher', { key: 'core' });
+    if (!d.ok) { log('読み込み失敗: ' + JSON.stringify(d)); return; }
+    if (d.value) { core = Object.assign(defaultCore(), d.value); cache(); }
+    const c = await jsonp('getAllCommon');
+    if (c.ok) commonData = c.value;
+    renderAll();
+    log('読み込みました。' + (d.value ? '' : '（学校Google側にまだデータがないため、この端末の内容を表示しています）'));
+  } catch(e) { log('読み込み失敗: ' + e.message); }
+};
+$('btnSave').onclick = async () => {
+  core.revision = Date.now();
+  cache();
+  log('保存中…（読み戻して確認します）');
+  try {
+    await post({ action: 'setTeacher', key: 'core', value: core });
+    for (let i = 0; i < 4; i++) {
       await new Promise(r => setTimeout(r, 1500));
-      try {
-        const data = await jsonp(base, 'readTest');
-        if (data && data.ok && data.value === value) {
-          log('テストD 書き込みOK\n送信: ' + value + '\n読み戻し: ' + data.value);
-          return;
-        }
-        if (attempt === 3) {
-          log('テストD 失敗: 読み戻しが一致しません\n送信: ' + value + '\n読み戻し: ' + JSON.stringify(data) +
-            '\n（Code.gs の貼り替え・ALLOWED_DOMAIN の書き換え・新バージョンでの再デプロイが済んでいるか確認してください）');
-          return;
-        }
-      } catch (e) {
-        if (attempt === 3) { log('テストD 失敗: 読み戻しエラー ' + e.message); return; }
-      }
+      const d = await jsonp('getTeacher', { key: 'core' });
+      if (d.ok && d.value && d.value.revision === core.revision) { log('保存OK（読み戻し一致）。'); return; }
     }
-  };
-  document.getElementById('btnOpen').onclick = () => {
-    const base = endpoint(); if (!base) return;
-    window.open(base + '?action=whoami', '_blank');
-    log('テストC: 新しいタブで開きました。学校アカウントでログインした状態でJSONが表示されれば、ドメイン限定デプロイ自体は成功です。');
-  };
-  document.getElementById('btnDraft').onclick = () => {
-    const v = document.getElementById('paste').value;
-    const lines = v.split(/\r?\n/).filter(l => l.trim() !== '');
-    document.getElementById('draft').textContent =
-      lines.length === 0 ? '貼り付け内容が空です。' :
-      '下書き（' + lines.length + '行）— 確認・修正してから反映します。\n\n' + v;
-  };
+    log('保存を確認できませんでした。合言葉・再デプロイ（新バージョン）を確認して、もう一度保存してください。');
+  } catch(e) { log('保存失敗: ' + e.message); }
+};
+
+/* タブ */
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('active', x === b));
+  ['week','settings','base','progress','ai'].forEach(t => $('tab-'+t).hidden = t !== b.dataset.tab);
+  renderAll();
+});
+
+/* 週間・今日 */
+$('btnPrevWeek').onclick = () => { weekStart = addDays(weekStart, -7); renderWeek(); };
+$('btnThisWeek').onclick = () => { weekStart = mondayOf(new Date()); renderWeek(); };
+$('btnNextWeek').onclick = () => { weekStart = addDays(weekStart, 7); renderWeek(); };
+
+function slotFor(dateStr, dayIdx, period) {
+  const key = (dayIdx+1) + '-' + period;
+  const ov = (core.overrides[dateStr] || {})[key];
+  const base = core.base[key] || null;
+  const schoolId = (ov && ov.schoolId) || (base && base.schoolId) || '';
+  const grade = (ov && ov.grade) || (base && base.grade) || '';
+  let type = ov && ov.type;
+  if (!type) {
+    if (!schoolId) type = 'none';
+    else if (holidayName(dateStr) || breakName(dateStr, schoolId)) type = 'none';
+    else type = 'lesson';
+  }
+  return { key, type, schoolId, grade, unit: (ov && ov.unit) || '', memo: (ov && ov.memo) || '',
+           autoNone: !ov && type === 'none' && !!schoolId };
+}
+function setOverride(dateStr, key, patch) {
+  core.overrides[dateStr] = core.overrides[dateStr] || {};
+  core.overrides[dateStr][key] = Object.assign({}, core.overrides[dateStr][key], patch);
+  cache();
+}
+function periodTime(school, period) {
+  const t = school && school.periodTimes && school.periodTimes[period-1];
+  if (!t || (!t.start && !t.end)) return '';
+  return (t.start || '') + (t.end ? '–' + t.end : '');
+}
+function renderWeek() {
+  const dates = [0,1,2,3,4].map(i => addDays(weekStart, i));
+  $('weekLabel').textContent = fmtDate(dates[0]) + ' 〜 ' + fmtDate(dates[4]);
+  const todayStr = fmtDate(new Date());
+  let html = '<tr><th>校時</th>' + dates.map((d,i) => {
+    const ds = fmtDate(d), hol = holidayName(ds);
+    return '<th class="' + (ds === todayStr ? 'today' : '') + '">' + DAYS[i] + ' ' + (d.getMonth()+1) + '/' + d.getDate() +
+      (hol ? '<br><span class="small">' + esc(hol) + '</span>' : '') + '</th>';
+  }).join('') + '</tr>';
+  html += '<tr><th>予定</th>' + dates.map(d => {
+    const ds = fmtDate(d);
+    return '<td><input class="unit" data-event="' + ds + '" value="' + esc(core.events[ds] || '') + '" placeholder="出張・年休・行事など"></td>';
+  }).join('') + '</tr>';
+  for (let p = 1; p <= 6; p++) {
+    html += '<tr><th>' + p + '校時</th>';
+    dates.forEach((d, i) => {
+      const ds = fmtDate(d), s = slotFor(ds, i, p), school = schoolById(s.schoolId);
+      const doneKey = ds + '|' + p, done = !!core.done[doneKey];
+      html += '<td class="' + (s.type === 'none' ? 'none' : s.type === 'blank' ? 'blank' : '') + (ds === todayStr ? ' today' : '') + '">';
+      if (s.type !== 'none' && school) {
+        const copies = (Number(school.headcounts && school.headcounts[s.grade]) || 0) + (Number(school.spare) || 0);
+        html += '<div class="slot-title">' + esc(school.name) + ' ' + esc(s.grade) + '年</div>';
+        const t = periodTime(school, p);
+        if (t) html += '<div class="small">' + esc(t) + '</div>';
+        if (copies) html += '<div class="small">印刷 ' + copies + '部</div>';
+      } else if (s.type === 'none') {
+        html += '<div>' + (holidayName(ds) || breakName(ds, s.schoolId) || '授業なし') + '</div>';
+      }
+      if (s.type === 'lesson') {
+        html += '<input class="unit" data-unit="' + ds + '|' + s.key + '" value="' + esc(s.unit) + '" placeholder="Unit1ー①">';
+        html += '<label class="small"><input type="checkbox" data-done="' + doneKey + '" data-school="' + esc(s.schoolId) + '" data-grade="' + esc(s.grade) + '"' + (done ? ' checked' : '') + '> 実施済み</label>';
+      }
+      if (s.type === 'blank') {
+        html += '<input class="unit" data-memo="' + ds + '|' + s.key + '" value="' + esc(s.memo) + '" placeholder="別活動メモ（画面のみ）">';
+        html += '<label class="small"><input type="checkbox" data-done="' + doneKey + '" data-school="' + esc(s.schoolId) + '" data-grade="' + esc(s.grade) + '"' + (done ? ' checked' : '') + '> 実施済み（時数内）</label>';
+      }
+      html += '<div class="noprint"><select data-type="' + ds + '|' + s.key + '">' +
+        ['lesson:授業','blank:空白','none:授業なし'].map(o => {
+          const v = o.split(':')[0];
+          return '<option value="' + v + '"' + (s.type === v ? ' selected' : '') + '>' + o.split(':')[1] + '</option>';
+        }).join('') + '</select></div>';
+      html += '</td>';
+    });
+    html += '</tr>';
+  }
+  $('weekTable').innerHTML = html;
+  $('weekTable').querySelectorAll('[data-event]').forEach(el => el.onchange = () => { core.events[el.dataset.event] = el.value; cache(); });
+  $('weekTable').querySelectorAll('[data-unit]').forEach(el => el.onchange = () => { const a = el.dataset.unit.split('|'); setOverride(a[0], a[1], { unit: el.value }); });
+  $('weekTable').querySelectorAll('[data-memo]').forEach(el => el.onchange = () => { const a = el.dataset.memo.split('|'); setOverride(a[0], a[1], { memo: el.value }); });
+  $('weekTable').querySelectorAll('[data-type]').forEach(el => el.onchange = () => {
+    const a = el.dataset.type.split('|');
+    const dayIdx = Number(a[1].split('-')[0]) - 1, period = Number(a[1].split('-')[1]);
+    const cur = slotFor(a[0], dayIdx, period);
+    setOverride(a[0], a[1], { type: el.value, schoolId: cur.schoolId, grade: cur.grade });
+    renderWeek();
+  });
+  $('weekTable').querySelectorAll('[data-done]').forEach(el => el.onchange = () => {
+    if (el.checked) core.done[el.dataset.done] = { schoolId: el.dataset.school, grade: el.dataset.grade };
+    else delete core.done[el.dataset.done];
+    cache();
+  });
+  renderToday();
+}
+function renderToday() {
+  const now = new Date(), ds = fmtDate(now), dayIdx = (now.getDay()+6)%7;
+  if (dayIdx > 4) { $('todayBox').innerHTML = '<p class="note">今日（' + ds + '）は土日のため授業枠はありません。</p>'; return; }
+  const items = [];
+  for (let p = 1; p <= 6; p++) {
+    const s = slotFor(ds, dayIdx, p), school = schoolById(s.schoolId);
+    if (s.type === 'none' || !school) continue;
+    items.push(p + '校時 ' + periodTime(school, p) + ' ' + school.name + ' ' + s.grade + '年' + (s.unit ? ' ' + s.unit : ''));
+  }
+  $('todayBox').innerHTML = '<p><strong>今日 ' + ds + '（' + DAYS[dayIdx] + '）</strong>' +
+    (core.events[ds] ? ' 予定: ' + esc(core.events[ds]) : '') + '<br>' +
+    (items.length ? items.map(esc).join('<br>') : '授業枠はありません。') + '</p>';
+}
+
+/* 設定 */
+function renderSettings() {
+  $('setYear').value = core.year || '';
+  $('setHours34').value = core.annualHours['3'] || 35;
+  $('setHours56').value = core.annualHours['5'] || 70;
+  $('schoolsBox').innerHTML = core.schools.map((s, si) =>
+    '<section><div class="grid">' +
+    '<label>学校名<input data-school-name="' + si + '" value="' + esc(s.name) + '"></label>' +
+    '<label>予備部数<input type="number" style="width:70px" data-school-spare="' + si + '" value="' + esc(s.spare || 0) + '"></label>' +
+    [3,4,5,6].map(g => '<label>' + g + '年 人数<input type="number" style="width:70px" data-head="' + si + '|' + g + '" value="' + esc((s.headcounts||{})[g] || '') + '"></label>').join('') +
+    '<button data-del-school="' + si + '">この学校を削除</button></div>' +
+    '<div class="grid">' + [1,2,3,4,5,6].map(p => {
+      const t = (s.periodTimes || [])[p-1] || {};
+      return '<label>' + p + '校時 開始<input type="time" data-pt="' + si + '|' + p + '|start" value="' + esc(t.start || '') + '"></label>' +
+             '<label>終了<input type="time" data-pt="' + si + '|' + p + '|end" value="' + esc(t.end || '') + '"></label>';
+    }).join('') + '</div></section>'
+  ).join('') || '<p class="note">兼務校が未登録です。「学校を追加」から入れてください。</p>';
+  $('breaksBox').innerHTML = core.breaks.map((b, bi) =>
+    '<div class="grid"><label>名前<input data-break="' + bi + '|name" value="' + esc(b.name) + '" placeholder="冬休み"></label>' +
+    '<label>開始<input type="date" data-break="' + bi + '|start" value="' + esc(b.start) + '"></label>' +
+    '<label>終了<input type="date" data-break="' + bi + '|end" value="' + esc(b.end) + '"></label>' +
+    '<label>対象<select data-break="' + bi + '|schoolId"><option value="">全校共通</option>' +
+    core.schools.map(s => '<option value="' + esc(s.id) + '"' + (b.schoolId === s.id ? ' selected' : '') + '>' + esc(s.name) + '</option>').join('') +
+    '</select></label><button data-del-break="' + bi + '">削除</button></div>'
+  ).join('') || '<p class="note">長期休みが未登録です。</p>';
+  const box = $('tab-settings');
+  box.querySelectorAll('[data-school-name]').forEach(el => el.onchange = () => { core.schools[el.dataset.schoolName].name = el.value; cache(); });
+  box.querySelectorAll('[data-school-spare]').forEach(el => el.onchange = () => { core.schools[el.dataset.schoolSpare].spare = Number(el.value) || 0; cache(); });
+  box.querySelectorAll('[data-head]').forEach(el => el.onchange = () => {
+    const a = el.dataset.head.split('|'), s = core.schools[a[0]];
+    s.headcounts = s.headcounts || {}; s.headcounts[a[1]] = Number(el.value) || 0; cache();
+  });
+  box.querySelectorAll('[data-pt]').forEach(el => el.onchange = () => {
+    const a = el.dataset.pt.split('|'), s = core.schools[a[0]];
+    s.periodTimes = s.periodTimes || [];
+    s.periodTimes[a[1]-1] = s.periodTimes[a[1]-1] || {};
+    s.periodTimes[a[1]-1][a[2]] = el.value; cache();
+  });
+  box.querySelectorAll('[data-del-school]').forEach(el => el.onclick = () => { core.schools.splice(Number(el.dataset.delSchool), 1); cache(); renderAll(); });
+  box.querySelectorAll('[data-break]').forEach(el => el.onchange = () => {
+    const a = el.dataset.break.split('|'); core.breaks[a[0]][a[1]] = el.value; cache();
+  });
+  box.querySelectorAll('[data-del-break]').forEach(el => el.onclick = () => { core.breaks.splice(Number(el.dataset.delBreak), 1); cache(); renderAll(); });
+}
+$('setYear').onchange = () => { core.year = Number($('setYear').value) || core.year; cache(); };
+$('setHours34').onchange = () => { core.annualHours['3'] = core.annualHours['4'] = Number($('setHours34').value) || 35; cache(); };
+$('setHours56').onchange = () => { core.annualHours['5'] = core.annualHours['6'] = Number($('setHours56').value) || 70; cache(); };
+$('btnAddSchool').onclick = () => {
+  core.schools.push({ id: 's' + Date.now(), name: '', spare: 0, headcounts: {}, periodTimes: [] });
+  cache(); renderSettings();
+};
+$('btnAddBreak').onclick = () => {
+  core.breaks.push({ id: 'b' + Date.now(), name: '', start: '', end: '', schoolId: '' });
+  cache(); renderSettings();
+};
+
+/* 基本時間割 */
+function renderBase() {
+  let html = '<tr><th>校時</th>' + DAYS.map(d => '<th>' + d + '</th>').join('') + '</tr>';
+  for (let p = 1; p <= 6; p++) {
+    html += '<tr><th>' + p + '校時</th>';
+    for (let i = 1; i <= 5; i++) {
+      const key = i + '-' + p, cur = core.base[key] || {};
+      html += '<td><select data-base-school="' + key + '"><option value="">（なし）</option>' +
+        core.schools.map(s => '<option value="' + esc(s.id) + '"' + (cur.schoolId === s.id ? ' selected' : '') + '>' + esc(s.name || '(学校名未入力)') + '</option>').join('') +
+        '</select> <select data-base-grade="' + key + '">' +
+        [3,4,5,6].map(g => '<option value="' + g + '"' + (String(cur.grade) === String(g) ? ' selected' : '') + '>' + g + '年</option>').join('') +
+        '</select></td>';
+    }
+    html += '</tr>';
+  }
+  $('baseTable').innerHTML = html;
+  $('baseTable').querySelectorAll('[data-base-school]').forEach(el => el.onchange = () => {
+    const key = el.dataset.baseSchool;
+    if (!el.value) delete core.base[key];
+    else core.base[key] = { schoolId: el.value, grade: ($('baseTable').querySelector('[data-base-grade="' + key + '"]') || {}).value || '3' };
+    cache();
+  });
+  $('baseTable').querySelectorAll('[data-base-grade]').forEach(el => el.onchange = () => {
+    const key = el.dataset.baseGrade;
+    if (core.base[key]) { core.base[key].grade = el.value; cache(); }
+  });
+}
+
+/* 進度 */
+function renderProgress() {
+  const counts = {};
+  Object.values(core.done).forEach(v => {
+    const k = v.schoolId + '|' + v.grade;
+    counts[k] = (counts[k] || 0) + 1;
+  });
+  let html = '<table><tr><th>学校</th><th>学年</th><th>実施済み</th><th>年間時数</th><th>達成度</th></tr>';
+  core.schools.forEach(s => [3,4,5,6].forEach(g => {
+    const done = counts[s.id + '|' + g] || 0, annual = Number(core.annualHours[g]) || (g <= 4 ? 35 : 70);
+    html += '<tr><td>' + esc(s.name) + '</td><td>' + g + '年</td><td>' + done + '時間</td><td>' + annual + '時間</td><td>' +
+      (annual ? (done / annual * 100).toFixed(1) : '0.0') + '%</td></tr>';
+  }));
+  html += '</table>';
+  $('progressBox').innerHTML = core.schools.length ? html : '<p class="note">兼務校が未登録です。設定タブで追加してください。</p>';
+  if (commonData) {
+    const label = { unitPlans: '単元計画', cando: 'Can-doリスト', rubrics: 'ルーブリック', materialsCommon: '共通教材' };
+    $('commonBox').textContent = Object.keys(label).map(k =>
+      label[k] + ': ' + (commonData[k] ? '登録あり' : '未登録')).join(' ／ ') + '（編集は次の段階）';
+  }
+}
+
+$('btnDraft').onclick = () => {
+  const v = $('paste').value;
+  const lines = v.split(/\r?\n/).filter(l => l.trim() !== '');
+  $('draft').textContent = lines.length === 0 ? '貼り付け内容が空です。' :
+    '下書き（' + lines.length + '行）— 確認・修正してから反映します。\n\n' + v;
+};
+
+function renderAll() { renderWeek(); renderSettings(); renderBase(); renderProgress(); }
+renderAll();
 </script>
 </body>
 </html>
