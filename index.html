@@ -101,7 +101,7 @@
   .print-range { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   #printArea { display: none; }
   /* 左辺はファイルに綴じるため左余白を広めに */
-  @page { size: A4 portrait; margin: 5mm 6mm 5mm 19mm; }
+  @page { size: A4 portrait; margin: 4mm 6mm 4mm 19mm; }
   @media print {
     .banner, .noprint, .savebar, .modal-bg, #endedScreen,
     #tab-week, #tab-settings, #tab-base, #tab-progress, #tab-ai, #tab-materials, #tab-plan, #todayBox { display: none !important; }
@@ -109,24 +109,24 @@
     main { max-width: none; margin: 0; padding: 0; }
     section { border: none; padding: 0; margin: 0; }
     #printArea { display: block; }
-    .print-page { height: 274mm; overflow: hidden; page-break-after: always; break-after: page; }
+    .print-page { height: 232mm; overflow: hidden; page-break-after: always; break-after: page; }
     .print-page:last-child { page-break-after: auto; break-after: auto; }
-    .print-page h2 { font-size: 13pt; margin: 0 0 2mm; }
-    .week-table { table-layout: fixed; width: 100%; height: 264mm; }
+    .print-page h2 { font-size: 13pt; margin: 0 0 1mm; }
+    .week-table { table-layout: fixed; width: 100%; height: 223mm; }
     .week-table th, .week-table td { padding: 1.5mm; font-size: 9.5pt; line-height: 1.35; overflow: hidden; }
-    .week-table tr:first-child th { height: 11mm; }
+    .week-table tr:first-child th { height: 10mm; }
     .week-table th .dow { font-size: 11pt; }
     .week-table th .date-big { font-size: 15pt; }
     /* 予定行は印刷では空欄（手書き用） */
-    .week-table tr.event-row td, .week-table tr.event-row th { height: 11mm; }
+    .week-table tr.event-row td, .week-table tr.event-row th { height: 9mm; }
     .week-table tr.event-row input { display: none !important; }
-    .week-table tr.period-row { height: 34mm; }
+    .week-table tr.period-row { height: 30mm; }
     /* 給食は学校名のみ入る高さ */
     .week-table tr.lunch-row th, .week-table tr.lunch-row td { height: 6mm; padding-top: 0.5mm; padding-bottom: 0.5mm; }
     /* 放課後・メモは6校時の下に日ごとの行 */
-    .week-table tr.memo-row th, .week-table tr.memo-row td { height: 32mm; }
+    .week-table tr.memo-row th, .week-table tr.memo-row td { height: 18mm; }
     .week-table textarea.day-memo { display: none !important; }
-    .print-day-memo { height: 28mm; padding: 0 1mm; font-size: 10pt;
+    .print-day-memo { height: 14mm; padding: 0 1mm; font-size: 10pt;
       line-height: 7mm; white-space: pre-wrap; word-break: break-word; overflow: hidden;
       background: repeating-linear-gradient(to bottom, transparent 0, transparent calc(7mm - 1px), #ccc calc(7mm - 1px), #ccc 7mm); }
     .week-table th:first-child { width: 14mm; }
