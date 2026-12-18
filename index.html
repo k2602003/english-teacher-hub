@@ -7,7 +7,7 @@
 <style>
   body { font-family: sans-serif; margin: 0; color: #222; background: #f7f7f5; }
   .banner { position: sticky; top: 0; z-index: 10; background: #fff3cd; border-bottom: 2px solid #e0a800; padding: 10px 16px; font-weight: bold; }
-  main { max-width: 1180px; margin: 0 auto; padding: 16px 14px 120px; }
+  main { max-width: 1280px; margin: 0 auto; padding: 16px 14px 120px; }
   section { background: #fff; border: 1px solid #ddd; border-radius: 10px; padding: 14px; margin: 14px 0; }
   input, select, textarea { padding: 6px; box-sizing: border-box; }
   input[type=url], input[type=password] { width: 100%; }
@@ -74,6 +74,25 @@
   .slot-head .slot-school { flex: 1 1 90px; font-weight: bold; }
   .slot-sub { margin: 2px 0; }
   .slot-memo { width: 100%; margin-top: 4px; box-sizing: border-box; }
+  /* 週案は横スクロールなしで画面幅に収める（列幅固定・中身は列内に収める） */
+  #tab-week .week-table { table-layout: fixed; width: 100%; }
+  #tab-week .week-table th:first-child { width: 52px; }
+  #tab-week .week-table th, #tab-week .week-table td {
+    padding: 4px; font-size: 0.88em; overflow: hidden; word-break: break-word; }
+  #tab-week .week-table input, #tab-week .week-table select, #tab-week .week-table textarea {
+    width: 100%; max-width: 100%; box-sizing: border-box; padding: 4px; font-size: 0.95em; }
+  #tab-week .slot-head select { width: auto; }
+  #tab-week .slot-head .slot-school { flex: 1 1 70px; min-width: 0; }
+  #tab-week .mat-chip { max-width: 100%; box-sizing: border-box; }
+  #tab-week .mat-chip button { padding: 2px 4px; }
+  #tab-week .week-table th .date-big { font-size: 1.25em; }
+  #tab-week .week-table textarea.day-memo { min-height: 44px; }
+  @media (max-width: 900px) {
+    #tab-week .week-table th:first-child { width: 40px; }
+    #tab-week .week-table th, #tab-week .week-table td { padding: 3px; font-size: 0.8em; }
+    #tab-week .week-table input, #tab-week .week-table select { padding: 2px; }
+    #tab-week .week-table th .date-big { font-size: 1.05em; }
+  }
   .print-range { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   #printArea { display: none; }
   /* 左辺はファイルに綴じるため左余白を広めに */
