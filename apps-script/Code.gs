@@ -15,6 +15,8 @@
  *   画面から送られたメールアドレスは信用しない。テスト・解答も先生ごとのデータとして本人だけが読める。
  * - 共通データの書き込みは管理者（ADMIN_EMAILS）だけ。未設定の間は共通書き込みを止める。
  * - ALT用は別デプロイ（apps-script/AltCode.gs）で、ルーブリック・単元計画・Can-doリストの3つだけ返す。
+ * - 教材ファイルは Drive の「教員用サイト教材」フォルダに保存する。自分だけの教材は登録者本人だけが
+ *   取得でき、共通教材は管理者だけが登録できる。Word等とGoogleドキュメント等はPDF変換を試みる。
  *
  * データ保存先
  * - 初回アクセス時にスプレッドシート「教員用サイト データ」を自動作成し、IDをスクリプトプロパティに保存する。
@@ -167,6 +169,19 @@ function doGet(e) {
         var all = {};
         COMMON_KEYS.forEach(function (k) { all[k] = readCommon_(k); });
         result = { ok: true, action: action, value: all };
+      } else if (action === 'getUploadStatus') {
+        var raw = PropertiesService.getScriptProperties().getProperty(uploadStatusKey_(email, params.id));
+        result = { ok: true, action: action, value: raw ? JSON.parse(raw) : null };
+      } else if (action === 'getMaterialFile') {
+        var mf = DriveApp.getFileById(String(params.fileId || ''));
+        if (!canReadMaterial_(email, mf)) {
+          result = { ok: false, action: action, error: 'not_owner' };
+        } else {
+          var mb = mf.getBlob();
+          result = { ok: true, action: action, value: {
+            name: mf.getName(), mime: mb.getContentType(),
+            base64: Utilities.base64Encode(mb.getBytes()) } };
+        }
       } else {
         result = { ok: false, action: action, error: 'unknown_action' };
       }
@@ -197,6 +212,22 @@ function doPost(e) {
         writeTeacher_(email, tk, body.value);
         result = { ok: true, action: action, key: tk, revision: body.value && body.value.revision || null };
       }
+    } else if (action === 'uploadMaterial') {
+      try { uploadMaterial_(email, body); }
+      catch (exUp) { setUploadStatus_(email, String(body.id || ''), { ok: false, error: String(exUp && exUp.message || exUp) }); }
+      result = { ok: true, action: action };
+    } else if (action === 'convertLinkMaterial') {
+      try { convertLinkMaterial_(email, body); }
+      catch (exCv) { setUploadStatus_(email, String(body.id || ''), { ok: false, error: String(exCv && exCv.message || exCv) }); }
+      result = { ok: true, action: action };
+    } else if (action === 'trashMaterial') {
+      [body.fileId, body.pdfFileId].forEach(function (fid) {
+        if (!fid) return;
+        var f = DriveApp.getFileById(String(fid));
+        var meta = materialMeta_(f);
+        if (meta.scope === 'common' ? isAdmin_(email) : canReadMaterial_(email, f)) f.setTrashed(true);
+      });
+      result = { ok: true, action: action };
     } else if (action === 'setCommon') {
       var ck = String(body.key || '');
       if (COMMON_KEYS.indexOf(ck) < 0) {
@@ -227,4 +258,126 @@ function output_(obj, callback) {
       .setMimeType(ContentService.MimeType.JAVASCRIPT);
   }
   return ContentService.createTextOutput(json).setMimeType(ContentService.MimeType.JSON);
+}
+
+/* 教材ファイル（学校Google側 Drive に保存。公開リポジトリには入れない）
+ * - 自分だけの教材は、登録した先生本人だけが取得できる（ファイル説明に所有者を記録して照合）。
+ * - 共通教材は管理者だけが登録でき、ドメイン内の先生が取得できる。
+ * - Word/Excel/PowerPoint 等は Drive API で Google形式に変換してPDF化を試みる。
+ *   Googleドキュメント/スプレッドシート/スライドのリンクもPDF化を試みる。
+ *   変換できない場合は原本のまま保存し、convertNote で知らせる。
+ * - 書き込みは no-cors で応答が読めないため、結果はスクリプトプロパティに残し、
+ *   画面が getUploadStatus（JSONP）で読み戻して確認する。
+ */
+var MATERIAL_FOLDER_NAME = '教員用サイト教材';
+var MAX_MATERIAL_BYTES = 10 * 1024 * 1024;
+
+function materialFolder_() {
+  var it = DriveApp.getFoldersByName(MATERIAL_FOLDER_NAME);
+  return it.hasNext() ? it.next() : DriveApp.createFolder(MATERIAL_FOLDER_NAME);
+}
+function uploadStatusKey_(email, id) {
+  return 'upload_' + Utilities.base64EncodeWebSafe(email).substr(0, 40) + '_' + String(id).replace(/[^A-Za-z0-9_-]/g, '');
+}
+function setUploadStatus_(email, id, value) {
+  PropertiesService.getScriptProperties().setProperty(uploadStatusKey_(email, id), JSON.stringify(value));
+}
+function materialMeta_(file) {
+  try { return JSON.parse(file.getDescription() || '{}'); } catch (err) { return {}; }
+}
+function stampMaterial_(file, email, id, scope) {
+  file.setDescription(JSON.stringify({ owner: email, materialId: id, scope: scope }));
+}
+function googleMimeFor_(name, mime) {
+  var lower = String(name || '').toLowerCase();
+  if (mime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' || /\.docx$/.test(lower) ||
+      mime === 'application/msword' || /\.doc$/.test(lower) || /\.odt$/.test(lower) || /\.rtf$/.test(lower))
+    return 'application/vnd.google-apps.document';
+  if (mime === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' || /\.xlsx$/.test(lower) ||
+      /\.xls$/.test(lower) || /\.ods$/.test(lower) || /\.csv$/.test(lower))
+    return 'application/vnd.google-apps.spreadsheet';
+  if (mime === 'application/vnd.openxmlformats-officedocument.presentationml.presentation' || /\.pptx$/.test(lower) ||
+      /\.ppt$/.test(lower) || /\.odp$/.test(lower))
+    return 'application/vnd.google-apps.presentation';
+  return '';
+}
+/* Drive API で Google形式に変換し、PDFを作ってフォルダに保存する。失敗したら '' */
+function convertToPdf_(blob, name, mime, email, id, scope) {
+  var googleMime = googleMimeFor_(name, mime);
+  if (!googleMime) return '';
+  var boundary = 'teacherhub' + Date.now();
+  var metadata = JSON.stringify({ name: name + '（変換用）', mimeType: googleMime });
+  var payload = Utilities.newBlob(
+    '--' + boundary + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + metadata +
+    '\r\n--' + boundary + '\r\nContent-Type: ' + (mime || 'application/octet-stream') + '\r\n\r\n'
+  ).getBytes().concat(blob.getBytes()).concat(
+    Utilities.newBlob('\r\n--' + boundary + '--').getBytes());
+  var res = UrlFetchApp.fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', {
+    method: 'post',
+    contentType: 'multipart/related; boundary=' + boundary,
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
+    payload: payload,
+    muteHttpExceptions: true
+  });
+  if (res.getResponseCode() >= 300) throw new Error('convert_http_' + res.getResponseCode());
+  var converted = JSON.parse(res.getContentText());
+  var convertedFile = DriveApp.getFileById(converted.id);
+  try {
+    var pdfBlob = convertedFile.getAs('application/pdf').setName(name.replace(/\.[^.]+$/, '') + '.pdf');
+    var pdfFile = materialFolder_().createFile(pdfBlob);
+    stampMaterial_(pdfFile, email, id, scope);
+    return pdfFile.getId();
+  } finally {
+    convertedFile.setTrashed(true);
+  }
+}
+function uploadMaterial_(email, body) {
+  var id = String(body.id || '');
+  var scope = body.scope === 'common' ? 'common' : 'own';
+  if (scope === 'common' && !isAdmin_(email)) {
+    setUploadStatus_(email, id, { ok: false, error: 'not_admin' });
+    return;
+  }
+  var bytes = Utilities.base64Decode(String(body.base64 || ''));
+  if (bytes.length > MAX_MATERIAL_BYTES) {
+    setUploadStatus_(email, id, { ok: false, error: 'too_large_10mb' });
+    return;
+  }
+  var name = String(body.name || '教材');
+  var mime = String(body.mime || 'application/octet-stream');
+  var blob = Utilities.newBlob(bytes, mime, name);
+  var file = materialFolder_().createFile(blob);
+  stampMaterial_(file, email, id, scope);
+  var pdfFileId = '', convertNote = '';
+  if (mime === 'application/pdf' || /\.pdf$/i.test(name)) {
+    pdfFileId = file.getId();
+  } else {
+    try {
+      pdfFileId = convertToPdf_(Utilities.newBlob(bytes, mime, name), name, mime, email, id, scope);
+      if (!pdfFileId) convertNote = 'この形式はPDF変換の対象外です（原本のまま保存）';
+    } catch (err) {
+      convertNote = 'PDF変換はできませんでした（原本のまま保存）';
+    }
+  }
+  setUploadStatus_(email, id, { ok: true, fileId: file.getId(), pdfFileId: pdfFileId, convertNote: convertNote });
+}
+function convertLinkMaterial_(email, body) {
+  var id = String(body.id || '');
+  var scope = body.scope === 'common' ? 'common' : 'own';
+  if (scope === 'common' && !isAdmin_(email)) {
+    setUploadStatus_(email, id, { ok: false, error: 'not_admin' });
+    return;
+  }
+  var m = /\/d\/([A-Za-z0-9_-]+)/.exec(String(body.url || ''));
+  if (!m) { setUploadStatus_(email, id, { ok: false, error: 'bad_url' }); return; }
+  var src = DriveApp.getFileById(m[1]);
+  var pdfBlob = src.getAs('application/pdf').setName(src.getName() + '.pdf');
+  var pdfFile = materialFolder_().createFile(pdfBlob);
+  stampMaterial_(pdfFile, email, id, scope);
+  setUploadStatus_(email, id, { ok: true, fileId: '', pdfFileId: pdfFile.getId(), convertNote: '' });
+}
+function canReadMaterial_(email, file) {
+  var meta = materialMeta_(file);
+  if (meta.scope === 'common') return true;
+  return String(meta.owner || '').toLowerCase() === email.toLowerCase();
 }

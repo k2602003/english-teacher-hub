@@ -43,6 +43,19 @@
   #endedScreen { position: fixed; inset: 0; z-index: 50; background: #f7f7f5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; text-align: center; }
   #endedScreen[hidden] { display: none; }
   .print-only { display: none; }
+  details.conn summary { cursor: pointer; font-weight: bold; font-size: 1.1em; padding: 4px 0; }
+  .eye-wrap { display: flex; gap: 6px; align-items: center; }
+  .eye-wrap input { flex: 1; }
+  .eye-btn { font-size: 1.1em; padding: 6px 10px; }
+  .dropzone { border: 2px dashed #999; border-radius: 10px; padding: 22px; text-align: center; background: #fbfbf8; }
+  .dropzone.over { border-color: #1f6feb; background: #eef4ff; }
+  .mat-chip { display: inline-block; background: #eef4ff; border: 1px solid #b9d2f5; border-radius: 999px; padding: 2px 8px; margin: 2px 2px 2px 0; font-size: 0.85em; }
+  .mat-chip button { padding: 0 4px; margin: 0; border: none; background: none; cursor: pointer; }
+  .mat-card { border: 1px solid #ddd; border-radius: 8px; padding: 10px; margin: 8px 0; }
+  .slot-mats { margin-top: 4px; }
+  .slot-mats select { max-width: 100%; }
+  .plan-unit { border: 1px solid #ddd; border-radius: 8px; padding: 10px; margin: 10px 0; }
+  .plan-lesson { border-top: 1px solid #eee; padding: 8px 0; }
   #weekTable tr.lunch-row th, #weekTable tr.lunch-row td { background: #fff8e1; font-weight: bold; }
   #weekTable th .dow { font-size: 1.05em; }
   #weekTable th .date-big { font-size: 1.45em; font-weight: bold; white-space: nowrap; line-height: 1.15; }
@@ -52,7 +65,7 @@
   @page { size: A4 portrait; margin: 6mm 7mm 6mm 19mm; }
   @media print {
     .banner, .noprint, .savebar, .modal-bg, #endedScreen,
-    #tab-settings, #tab-base, #tab-progress, #tab-ai, #todayBox { display: none !important; }
+    #tab-settings, #tab-base, #tab-progress, #tab-ai, #tab-materials, #tab-plan, #todayBox { display: none !important; }
     body { background: #fff; }
     main { max-width: none; margin: 0; padding: 0; }
     section { border: none; padding: 0; margin: 0; }
@@ -80,6 +93,8 @@
     .print-only { display: block; }
     .print-goal { margin-top: 1mm; white-space: pre-wrap; word-break: break-word; }
     .print-goal::before { content: "めあて："; font-weight: bold; }
+    .print-mats { margin-top: 1mm; white-space: pre-wrap; word-break: break-word; }
+    .print-mats::before { content: "教材："; font-weight: bold; }
   }
 </style>
 </head>
@@ -90,9 +105,11 @@
   <p class="note noprint">児童用サイトとは別の先生専用サイトです。画面はGitHub Pages、実データは学校Google側（ドメイン限定Apps Script＋スプレッドシート）で保護します。読み取りはJSONP、保存はPOST＋読み戻し確認です。</p>
 
   <section class="noprint">
-    <h2>接続・ログイン確認</h2>
+    <details class="conn" id="connBox">
+    <summary>接続・ログイン確認（開く／閉じる）</summary>
     <label>Apps Script URL（…/exec）<input type="url" id="endpoint" placeholder="https://script.google.com/a/macros/…/exec"></label>
-    <label>合言葉（Code.gs の ACCESS_TOKEN と同じもの）<input type="password" id="token" autocomplete="off"></label>
+    <label>合言葉（Code.gs の ACCESS_TOKEN と同じもの）</label>
+    <div class="eye-wrap"><input type="password" id="token" autocomplete="off"><button type="button" class="eye-btn" id="btnEye" aria-label="合言葉を一時的に表示" title="押している間だけ表示">👁</button></div>
     <div>
       <button id="btnSaveConn">URLと合言葉をこの端末に保存</button>
       <button id="btnWhoami">ログイン確認</button>
@@ -101,6 +118,7 @@
     </div>
     <p class="note">URLと合言葉はこの端末の中だけに保存され、GitHubには送られません。保存後は読み戻して一致を確認します。</p>
     <pre id="log">未接続です。URLと合言葉を入れて「ログイン確認」を押してください。</pre>
+    </details>
   </section>
 
   <nav class="noprint">
@@ -108,6 +126,8 @@
     <button data-tab="settings">設定</button>
     <button data-tab="base">基本時間割</button>
     <button data-tab="progress">進度</button>
+    <button data-tab="materials">教材</button>
+    <button data-tab="plan">年間計画・単元計画</button>
     <button data-tab="ai">AI貼り付け</button>
   </nav>
 
@@ -123,7 +143,7 @@
       <button data-term="3">3学期</button>
       <button onclick="window.print()">週計画を印刷</button>
     </div>
-    <p class="note noprint">めあては週間表には表示しませんが、各枠に入力でき、印刷には表示されます。Unitは「Unit1ー①」の形で入力できます。空白と予定欄は印刷時に空欄になります（手書き用）。放課後・メモは6校時の下に日ごとに入力できます。授業なしは時数外です。祝日・長期休みは自動で授業なしになります（枠の種類を変えれば例外にできます）。</p>
+    <p class="note noprint">めあては週間表には表示しませんが、各枠に入力でき、印刷には表示されます。Unitは「Unit1ー①」の形で入力できます。空白と予定欄は印刷時に空欄になります（手書き用）。放課後・メモは6校時の下に日ごとに入力できます。空白は時数として数えます（単元が終わって次の単元まで空白でもOKです）。授業なしは時数外です。祝日・長期休みは自動で授業なしになります（枠の種類を変えれば例外にできます）。学校・学年はその週だけプルダウンで変えられます（基本時間割は変わりません）。教材も枠ごとに前もって指定できます。</p>
     <div id="todayBox"></div>
     <div style="overflow-x:auto"><table id="weekTable"></table></div>
   </section>
@@ -157,6 +177,48 @@
     <div id="progressBox"></div>
     <h3>共通データ</h3>
     <p class="note" id="commonBox">未読み込みです。「学校Googleから読み込む」で単元計画・Can-do・ルーブリック・共通教材の登録状況を確認できます（編集は次の段階）。</p>
+  </section>
+
+  <section id="tab-materials" class="noprint" hidden>
+    <h2>教材（PDF・Word・Googleドキュメントなど）</h2>
+    <p class="note">ファイルは学校Google側（Driveの「教員用サイト教材」フォルダ）に保存され、GitHubには入りません。テスト・解答は「自分だけ」にしてください。Word・Excel・PowerPoint・Googleドキュメント／スプレッドシート／スライドは、可能なものはPDFに変換して保存します（変換できないものは原本のまま保存し、その旨を表示します）。1ファイル10MBまでです。登録後は右下の「学校Googleへ保存」も押してください。</p>
+    <div class="dropzone" id="dropZone">ここに教材ファイルをドラッグ＆ドロップ<br><span class="small">または</span><br><input type="file" id="matFileInput" multiple class="nodirty"></div>
+    <div id="pendingBox"></div>
+    <h3>リンクで登録</h3>
+    <div class="grid">
+      <label>タイトル<input id="linkTitle" class="nodirty"></label>
+      <label>URL<input id="linkUrl" class="nodirty" placeholder="https://…（GoogleドキュメントのURLも可）"></label>
+      <label>カテゴリー<select id="linkCategory" class="nodirty"></select></label>
+      <label>学年<select id="linkGrade" class="nodirty"><option value="">全学年</option><option value="3">3年</option><option value="4">4年</option><option value="5">5年</option><option value="6">6年</option></select></label>
+      <label>Unit／授業<input id="linkUnit" class="nodirty" placeholder="Unit1ー① など"></label>
+      <label>公開範囲<select id="linkScope" class="nodirty"><option value="own">自分だけ</option><option value="common">共通（管理者のみ）</option></select></label>
+      <button id="btnAddLink">リンクを登録</button>
+    </div>
+    <p class="note">Googleドキュメント／スプレッドシート／スライドのURLは、登録時にPDF化を試みます。</p>
+    <h3>カテゴリー</h3>
+    <div class="grid"><label>新しいカテゴリー<input id="newCategory" class="nodirty" placeholder="例：掲示物"></label><button id="btnAddCategory">カテゴリーを追加</button></div>
+    <p class="small" id="categoryList"></p>
+    <h3>教材一覧</h3>
+    <div class="grid">
+      <label>ワード検索<input id="matSearch" class="nodirty" placeholder="タイトル・Unitなど"></label>
+      <label>カテゴリー<select id="matFilterCategory" class="nodirty"></select></label>
+      <label>学年<select id="matFilterGrade" class="nodirty"><option value="">すべて</option><option value="3">3年</option><option value="4">4年</option><option value="5">5年</option><option value="6">6年</option></select></label>
+      <label>Unit／授業<select id="matFilterUnit" class="nodirty"></select></label>
+    </div>
+    <div id="materialsBox"></div>
+  </section>
+
+  <section id="tab-plan" class="noprint" hidden>
+    <h2>年間計画・単元計画</h2>
+    <p class="note">共通データです。編集・保存は管理者だけです。各時間に教材を付けると、週計画の該当する授業枠（同じ学年・Unit）にも教材名と印刷部数（人数＋予備）が出て、そこから開いて印刷できます。変更後は右下の「学校Googleへ保存」を押してください。</p>
+    <div class="grid">
+      <label>学年<select id="planGrade" class="nodirty"><option value="3">3年</option><option value="4">4年</option><option value="5">5年</option><option value="6">6年</option></select></label>
+      <label>新しいUnit名<input id="newUnitName" class="nodirty" placeholder="Unit1"></label>
+      <label>時間数<input type="number" id="newUnitLessons" class="nodirty" value="4" min="1" max="30" style="width:70px"></label>
+      <button id="btnAddUnit">Unitを追加</button>
+    </div>
+    <p class="small" id="planAdminNote"></p>
+    <div id="planBox"></div>
   </section>
 
   <section id="tab-ai" class="noprint" hidden>
@@ -195,15 +257,26 @@ let core = loadCache() || defaultCore();
 core.lunch = core.lunch || {};
 core.weekMemos = core.weekMemos || {};
 core.dayMemos = core.dayMemos || {};
+core.materials = Array.isArray(core.materials) ? core.materials : [];
+core.materialCategories = Array.isArray(core.materialCategories) && core.materialCategories.length
+  ? core.materialCategories : ['プリント','テスト','解答','ワークシート','その他'];
 migrateWeekMemos();
 let weekStart = mondayOf(new Date());
 let commonData = null;
+let isAdmin = false;
+let planGrade = '3';
+let pendingFiles = [];
+let matFilter = { q: '', category: '', grade: '', unit: '' };
 let dirty = false;
 let savedSnapshot = coreSnapshot();
+function commonEditable() {
+  const c = commonData || {};
+  return { unitPlans: c.unitPlans || null, materialsCommon: c.materialsCommon || null };
+}
 function coreSnapshot() {
   const c = Object.assign({}, core);
   delete c.revision;
-  return JSON.stringify(c);
+  return JSON.stringify({ core: c, common: commonEditable() });
 }
 function setDirty(v) {
   dirty = !!v;
@@ -214,7 +287,8 @@ function setDirty(v) {
 function refreshDirty() { setDirty(coreSnapshot() !== savedSnapshot); }
 function isEditableTarget(el) {
   return el && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) &&
-    !['endpoint', 'token', 'paste', 'weekSelect'].includes(el.id);
+    !['endpoint', 'token', 'paste', 'weekSelect'].includes(el.id) &&
+    !(el.classList && el.classList.contains('nodirty'));
 }
 document.addEventListener('input', e => { if (isEditableTarget(e.target)) setDirty(true); });
 document.addEventListener('change', e => {
@@ -233,7 +307,8 @@ window.addEventListener('beforeunload', e => {
 
 function defaultCore() {
   return { revision: 0, year: 2026, annualHours: { '3':35,'4':35,'5':70,'6':70 },
-    schools: [], breaks: [], base: {}, overrides: {}, done: {}, events: {}, lunch: {}, weekMemos: {}, dayMemos: {} };
+    schools: [], breaks: [], base: {}, overrides: {}, done: {}, events: {}, lunch: {}, weekMemos: {}, dayMemos: {},
+    materials: [], materialCategories: ['プリント','テスト','解答','ワークシート','その他'] };
 }
 /* 旧・週メモ（全幅欄）は消さずに、その週の月曜のメモ欄へ移す */
 function migrateWeekMemos() {
@@ -307,6 +382,18 @@ function breakName(dateStr, schoolId) {
 /* 接続（JSONP読み取り／POST no-cors書き込み＋読み戻し） */
 $('endpoint').value = localStorage.getItem('teacherHubEndpoint') || '';
 $('token').value = localStorage.getItem('teacherHubToken') || '';
+/* 一度入れて保存済みなら接続欄は閉じておき、必要なときに開ける */
+$('connBox').open = !($('endpoint').value && $('token').value);
+/* 合言葉は目のマークを押している間だけ表示（既定は●） */
+(function () {
+  const btn = $('btnEye'), input = $('token');
+  const show = () => { input.type = 'text'; };
+  const hide = () => { input.type = 'password'; };
+  btn.addEventListener('pointerdown', e => { e.preventDefault(); show(); });
+  ['pointerup','pointerleave','pointercancel','blur'].forEach(ev => btn.addEventListener(ev, hide));
+  btn.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') show(); });
+  btn.addEventListener('keyup', hide);
+})();
 function conn() {
   const base = $('endpoint').value.trim(), token = $('token').value;
   if (!/^https:\/\/script\.google\.com\//.test(base)) { log('URLが正しくありません。https://script.google.com/…/exec の形で貼ってください。'); return null; }
@@ -343,6 +430,7 @@ $('btnWhoami').onclick = async () => {
   log('ログイン確認中…');
   try {
     const d = await jsonp('whoami');
+    if (d.ok) { isAdmin = !!d.isAdmin; renderPlan(); renderMaterials(); }
     log(d.ok ? 'ログインOK: ' + d.email + (d.isAdmin ? '（管理者）' : '') : '失敗: ' + JSON.stringify(d));
   } catch(e) { log('失敗: ' + e.message); }
 };
@@ -351,32 +439,60 @@ $('btnLoad').onclick = async () => {
   try {
     const d = await jsonp('getTeacher', { key: 'core' });
     if (!d.ok) { log('読み込み失敗: ' + JSON.stringify(d)); return; }
-    if (d.value) { core = Object.assign(defaultCore(), d.value); migrateWeekMemos(); cache(); }
+    if (d.value) { core = Object.assign(defaultCore(), d.value); migrateWeekMemos();
+      core.materials = Array.isArray(core.materials) ? core.materials : [];
+      if (!Array.isArray(core.materialCategories) || !core.materialCategories.length)
+        core.materialCategories = ['プリント','テスト','解答','ワークシート','その他'];
+      cache(); }
     const c = await jsonp('getAllCommon');
     if (c.ok) commonData = c.value;
+    try { const w = await jsonp('whoami'); if (w.ok) isAdmin = !!w.isAdmin; } catch(e) {}
     renderAll();
     savedSnapshot = coreSnapshot(); setDirty(false);
     log('読み込みました。' + (d.value ? '' : '（学校Google側にまだデータがないため、この端末の内容を表示しています）'));
   } catch(e) { log('読み込み失敗: ' + e.message); }
 };
+async function saveCommonKey(key, value) {
+  await post({ action: 'setCommon', key, value });
+  for (let i = 0; i < 4; i++) {
+    await new Promise(r => setTimeout(r, 1500));
+    const d = await jsonp('getCommon', { key });
+    if (d.ok && JSON.stringify(d.value || null) === JSON.stringify(value || null)) return true;
+  }
+  return false;
+}
 async function saveCore() {
   fillMissingEnds();
   core.revision = Date.now();
   cache();
   log('保存中…（読み戻して確認します）');
   try {
+    const before = JSON.parse(savedSnapshot);
     await post({ action: 'setTeacher', key: 'core', value: core });
+    let coreOk = false;
     for (let i = 0; i < 4; i++) {
       await new Promise(r => setTimeout(r, 1500));
       const d = await jsonp('getTeacher', { key: 'core' });
-      if (d.ok && d.value && d.value.revision === core.revision) {
-        savedSnapshot = coreSnapshot(); setDirty(false);
-        log('保存OK（読み戻し一致）。');
-        return true;
+      if (d.ok && d.value && d.value.revision === core.revision) { coreOk = true; break; }
+    }
+    if (!coreOk) {
+      log('保存を確認できませんでした。合言葉・再デプロイ（新バージョン）を確認して、もう一度保存してください。');
+      return false;
+    }
+    /* 共通データ（単元計画・共通教材）が変わっていたら管理者として保存する */
+    const nowCommon = commonEditable();
+    for (const key of ['unitPlans', 'materialsCommon']) {
+      if (JSON.stringify(nowCommon[key] || null) !== JSON.stringify((before.common || {})[key] || null)) {
+        if (!isAdmin) { log('共通データの保存は管理者だけです。ログイン確認で管理者かどうか確認してください。'); return false; }
+        if (!(await saveCommonKey(key, nowCommon[key]))) {
+          log('共通データ（' + key + '）の保存を確認できませんでした。再デプロイ（新バージョン）を確認してください。');
+          return false;
+        }
       }
     }
-    log('保存を確認できませんでした。合言葉・再デプロイ（新バージョン）を確認して、もう一度保存してください。');
-    return false;
+    savedSnapshot = coreSnapshot(); setDirty(false);
+    log('保存OK（読み戻し一致）。');
+    return true;
   } catch(e) { log('保存失敗: ' + e.message); return false; }
 }
 $('btnSave').onclick = saveCore;
@@ -395,7 +511,9 @@ $('btnFinish').onclick = () => {
 };
 $('btnFinishCancel').onclick = () => { $('finishModal').hidden = true; };
 $('btnFinishDiscard').onclick = () => {
-  core = Object.assign(defaultCore(), JSON.parse(savedSnapshot));
+  const snap = JSON.parse(savedSnapshot);
+  core = Object.assign(defaultCore(), snap.core || snap);
+  if (snap.common) { commonData = Object.assign({}, commonData, snap.common); }
   cache(); renderAll(); setDirty(false);
   $('finishModal').hidden = true;
   showEnded('保存せずに終了しました。変更は元に戻しました。このタブを閉じてください。');
@@ -418,7 +536,7 @@ $('btnResume').onclick = () => { $('endedScreen').hidden = true; };
 /* タブ */
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
   document.querySelectorAll('nav button').forEach(x => x.classList.toggle('active', x === b));
-  ['week','settings','base','progress','ai'].forEach(t => $('tab-'+t).hidden = t !== b.dataset.tab);
+  ['week','settings','base','progress','materials','plan','ai'].forEach(t => $('tab-'+t).hidden = t !== b.dataset.tab);
   renderAll();
 });
 
@@ -516,8 +634,8 @@ function slotFor(dateStr, dayIdx, period) {
   const key = (dayIdx+1) + '-' + period;
   const ov = (core.overrides[dateStr] || {})[key];
   const base = core.base[key] || null;
-  const schoolId = (ov && ov.schoolId) || (base && base.schoolId) || '';
-  const grade = (ov && ov.grade) || (base && base.grade) || '';
+  const schoolId = (ov && 'schoolId' in ov) ? ov.schoolId : ((base && base.schoolId) || '');
+  const grade = (ov && 'grade' in ov) ? ov.grade : ((base && base.grade) || '');
   let type = ov && ov.type;
   if (!type) {
     if (!schoolId) type = 'none';
@@ -525,6 +643,7 @@ function slotFor(dateStr, dayIdx, period) {
     else type = 'lesson';
   }
   return { key, type, schoolId, grade, unit: (ov && ov.unit) || '', goal: (ov && ov.goal) || '', memo: (ov && ov.memo) || '',
+           materials: (ov && Array.isArray(ov.materials)) ? ov.materials : [],
            autoNone: !ov && type === 'none' && !!schoolId };
 }
 function setOverride(dateStr, key, patch) {
@@ -572,13 +691,34 @@ function renderWeek() {
         html += '<input class="unit" data-unit="' + ds + '|' + s.key + '" value="' + esc(s.unit) + '" placeholder="Unit1ー①">';
         html += '<input class="unit noprint" data-goal="' + ds + '|' + s.key + '" value="' + esc(s.goal) + '" placeholder="めあて（印刷に表示）">';
         if (s.goal) html += '<div class="print-only print-goal">' + esc(s.goal) + '</div>';
-        html += '<label class="small"><input type="checkbox" data-done="' + doneKey + '" data-school="' + esc(s.schoolId) + '" data-grade="' + esc(s.grade) + '"' + (done ? ' checked' : '') + '> 実施済み</label>';
+        html += '<label class="small"><input type="checkbox" data-done="' + doneKey + '" data-school="' + esc(s.schoolId) + '" data-grade="' + esc(s.grade) + '" data-slot-type="lesson"' + (done ? ' checked' : '') + '> 実施済み</label>';
       }
       if (s.type === 'blank') {
         html += '<input class="unit" data-memo="' + ds + '|' + s.key + '" value="' + esc(s.memo) + '" placeholder="別活動メモ（画面のみ）">';
-        html += '<label class="small"><input type="checkbox" data-done="' + doneKey + '" data-school="' + esc(s.schoolId) + '" data-grade="' + esc(s.grade) + '"' + (done ? ' checked' : '') + '> 実施済み（時数内）</label>';
+        html += '<label class="small"><input type="checkbox" data-done="' + doneKey + '" data-school="' + esc(s.schoolId) + '" data-grade="' + esc(s.grade) + '" data-slot-type="blank"' + (done ? ' checked' : '') + '> 実施済み（空白も時数として数えます）</label>';
       }
-      html += '<div class="noprint"><select data-type="' + ds + '|' + s.key + '">' +
+      if (s.type === 'lesson' || s.type === 'blank') {
+        const mats = slotMaterials(s);
+        const copies = school ? (Number(school.headcounts && school.headcounts[s.grade]) || 0) + (Number(school.spare) || 0) : 0;
+        if (mats.length) {
+          html += '<div class="slot-mats noprint">' + mats.map(m =>
+            '<span class="mat-chip">' + esc(m.title) + (copies ? '（' + copies + '部）' : '') +
+            ' <button type="button" data-open-mat="' + esc(m.id) + '" title="開く／印刷">開く</button>' +
+            (m.fromPlan ? '' : '<button type="button" data-remove-mat="' + ds + '|' + s.key + '|' + esc(m.id) + '" title="この枠から外す">×</button>') +
+            '</span>').join('') + '</div>';
+          html += '<div class="print-only print-mats">' + mats.map(m => esc(m.title) + (copies ? '（' + copies + '部）' : '')).join('、') + '</div>';
+        }
+        html += '<div class="slot-mats noprint"><select class="nodirty" data-mat-pick="' + ds + '|' + s.key + '">' +
+          '<option value="">教材を指定…</option>' +
+          allMaterials().map(m => '<option value="' + esc(m.id) + '">' + esc(m.title) + (m.category ? '（' + esc(m.category) + '）' : '') + '</option>').join('') +
+          '</select></div>';
+      }
+      html += '<div class="noprint"><select data-slot-school="' + ds + '|' + s.key + '" aria-label="この週だけ学校を変更">' +
+        '<option value="">（なし）</option>' +
+        core.schools.map(sc => '<option value="' + esc(sc.id) + '"' + (s.schoolId === sc.id ? ' selected' : '') + '>' + esc(sc.name || '(学校名未入力)') + '</option>').join('') +
+        '</select> <select data-slot-grade="' + ds + '|' + s.key + '" aria-label="この週だけ学年を変更">' +
+        [3,4,5,6].map(g => '<option value="' + g + '"' + (String(s.grade) === String(g) ? ' selected' : '') + '>' + g + '年</option>').join('') +
+        '</select> <select data-type="' + ds + '|' + s.key + '">' +
         ['lesson:授業','blank:空白','none:授業なし'].map(o => {
           const v = o.split(':')[0];
           return '<option value="' + v + '"' + (s.type === v ? ' selected' : '') + '>' + o.split(':')[1] + '</option>';
@@ -618,8 +758,45 @@ function renderWeek() {
     setOverride(a[0], a[1], { type: el.value, schoolId: cur.schoolId, grade: cur.grade });
     renderWeek();
   });
+  $('weekTable').querySelectorAll('[data-slot-school]').forEach(el => el.onchange = () => {
+    const a = el.dataset.slotSchool.split('|');
+    const dayIdx = Number(a[1].split('-')[0]) - 1, period = Number(a[1].split('-')[1]);
+    const cur = slotFor(a[0], dayIdx, period);
+    if (!el.value) setOverride(a[0], a[1], { schoolId: '', grade: cur.grade || '3', type: 'none' });
+    else setOverride(a[0], a[1], { schoolId: el.value, grade: cur.grade || '3', type: cur.type === 'none' ? 'lesson' : cur.type });
+    const dk = a[0] + '|' + period;
+    if (core.done[dk]) core.done[dk].schoolId = el.value;
+    cache(); renderWeek();
+  });
+  $('weekTable').querySelectorAll('[data-slot-grade]').forEach(el => el.onchange = () => {
+    const a = el.dataset.slotGrade.split('|');
+    const dayIdx = Number(a[1].split('-')[0]) - 1, period = Number(a[1].split('-')[1]);
+    const cur = slotFor(a[0], dayIdx, period);
+    setOverride(a[0], a[1], { schoolId: cur.schoolId, grade: el.value });
+    const dk = a[0] + '|' + period;
+    if (core.done[dk]) core.done[dk].grade = el.value;
+    cache(); renderWeek();
+  });
+  $('weekTable').querySelectorAll('[data-mat-pick]').forEach(el => el.onchange = () => {
+    if (!el.value) return;
+    const a = el.dataset.matPick.split('|');
+    const dayIdx = Number(a[1].split('-')[0]) - 1, period = Number(a[1].split('-')[1]);
+    const cur = slotFor(a[0], dayIdx, period);
+    const mats = cur.materials.slice();
+    if (!mats.includes(el.value)) mats.push(el.value);
+    setOverride(a[0], a[1], { materials: mats });
+    setDirty(true); renderWeek();
+  });
+  $('weekTable').querySelectorAll('[data-remove-mat]').forEach(el => el.onclick = () => {
+    const a = el.dataset.removeMat.split('|');
+    const dayIdx = Number(a[1].split('-')[0]) - 1, period = Number(a[1].split('-')[1]);
+    const cur = slotFor(a[0], dayIdx, period);
+    setOverride(a[0], a[1], { materials: cur.materials.filter(id => id !== a[2]) });
+    setDirty(true); renderWeek();
+  });
+  $('weekTable').querySelectorAll('[data-open-mat]').forEach(el => el.onclick = () => openMaterial(el.dataset.openMat));
   $('weekTable').querySelectorAll('[data-done]').forEach(el => el.onchange = () => {
-    if (el.checked) core.done[el.dataset.done] = { schoolId: el.dataset.school, grade: el.dataset.grade };
+    if (el.checked) core.done[el.dataset.done] = { schoolId: el.dataset.school, grade: el.dataset.grade, type: el.dataset.slotType || 'lesson' };
     else delete core.done[el.dataset.done];
     cache();
   });
@@ -632,7 +809,8 @@ function renderToday() {
   for (let p = 1; p <= 6; p++) {
     const s = slotFor(ds, dayIdx, p), school = schoolById(s.schoolId);
     if (s.type === 'none' || !school) continue;
-    items.push(p + '校時 ' + periodTime(school, p) + ' ' + school.name + ' ' + s.grade + '年' + (s.unit ? ' ' + s.unit : ''));
+    const matNames = slotMaterials(s).map(m => m.title).join('、');
+    items.push(p + '校時 ' + periodTime(school, p) + ' ' + school.name + ' ' + s.grade + '年' + (s.unit ? ' ' + s.unit : '') + (matNames ? ' 教材：' + matNames : ''));
   }
   $('todayBox').innerHTML = '<p><strong>今日 ' + ds + '（' + DAYS[dayIdx] + '）</strong>' +
     (core.events[ds] ? ' 予定: ' + esc(core.events[ds]) : '') + '<br>' +
@@ -749,15 +927,17 @@ function renderBase() {
 
 /* 進度 */
 function renderProgress() {
-  const counts = {};
+  const counts = {}, blankCounts = {};
   Object.values(core.done).forEach(v => {
     const k = v.schoolId + '|' + v.grade;
-    counts[k] = (counts[k] || 0) + 1;
+    counts[k] = (counts[k] || 0) + 1;               /* 空白も時数として数える */
+    if (v.type === 'blank') blankCounts[k] = (blankCounts[k] || 0) + 1;
   });
-  let html = '<table><tr><th>学校</th><th>学年</th><th>実施済み</th><th>年間時数</th><th>達成度</th></tr>';
+  let html = '<p class="note">空白（単元と単元の間など）も時数として数えています。授業なしは時数外です。</p>' +
+    '<table><tr><th>学校</th><th>学年</th><th>実施済み（空白含む）</th><th>うち空白</th><th>年間時数</th><th>達成度</th></tr>';
   core.schools.forEach(s => [3,4,5,6].forEach(g => {
     const done = counts[s.id + '|' + g] || 0, annual = Number(core.annualHours[g]) || (g <= 4 ? 35 : 70);
-    html += '<tr><td>' + esc(s.name) + '</td><td>' + g + '年</td><td>' + done + '時間</td><td>' + annual + '時間</td><td>' +
+    html += '<tr><td>' + esc(s.name) + '</td><td>' + g + '年</td><td>' + done + '時間</td><td>' + (blankCounts[s.id + '|' + g] || 0) + '時間</td><td>' + annual + '時間</td><td>' +
       (annual ? (done / annual * 100).toFixed(1) : '0.0') + '%</td></tr>';
   }));
   html += '</table>';
@@ -765,9 +945,344 @@ function renderProgress() {
   if (commonData) {
     const label = { unitPlans: '単元計画', cando: 'Can-doリスト', rubrics: 'ルーブリック', materialsCommon: '共通教材' };
     $('commonBox').textContent = Object.keys(label).map(k =>
-      label[k] + ': ' + (commonData[k] ? '登録あり' : '未登録')).join(' ／ ') + '（編集は次の段階）';
+      label[k] + ': ' + (commonData[k] ? '登録あり' : '未登録')).join(' ／ ') + '（単元計画・共通教材は専用タブで編集できます）';
   }
 }
+
+/* 教材・単元計画 */
+function allMaterials() {
+  const own = (core.materials || []).map(m => Object.assign({ scope: 'own' }, m));
+  const common = (commonData && Array.isArray(commonData.materialsCommon) ? commonData.materialsCommon : [])
+    .map(m => Object.assign({ scope: 'common' }, m));
+  return own.concat(common);
+}
+function materialById(id) { return allMaterials().find(m => m.id === id) || null; }
+function circledToNum(ch) {
+  const map = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳';
+  const i = map.indexOf(ch);
+  return i >= 0 ? i + 1 : null;
+}
+function parseUnitLabel(label) {
+  const m = /Unit\s*(\d+)\s*[ー\-–]?\s*([①-⑳]|\d+)?/i.exec(String(label || ''));
+  if (!m) return null;
+  let lesson = null;
+  if (m[2]) lesson = /^\d+$/.test(m[2]) ? Number(m[2]) : circledToNum(m[2]);
+  return { unit: Number(m[1]), lesson };
+}
+function planData() {
+  if (!commonData) commonData = {};
+  if (!commonData.unitPlans || typeof commonData.unitPlans !== 'object' || Array.isArray(commonData.unitPlans))
+    commonData.unitPlans = { grades: {} };
+  if (!commonData.unitPlans.grades) commonData.unitPlans.grades = {};
+  return commonData.unitPlans;
+}
+function planUnits(grade) {
+  const g = planData().grades[String(grade)];
+  return (g && Array.isArray(g.units)) ? g.units : [];
+}
+function planMaterialsFor(grade, unitLabel) {
+  const parsed = parseUnitLabel(unitLabel);
+  if (!parsed || !parsed.lesson) return [];
+  const units = planUnits(grade);
+  const unit = units.find(u => { const pu = parseUnitLabel(u.name); return pu && pu.unit === parsed.unit; }) || units[parsed.unit - 1];
+  const lesson = unit && Array.isArray(unit.lessons) ? unit.lessons[parsed.lesson - 1] : null;
+  if (!lesson || !Array.isArray(lesson.materials)) return [];
+  return lesson.materials.map(id => materialById(id)).filter(Boolean).map(m => Object.assign({ fromPlan: true }, m));
+}
+function slotMaterials(slot) {
+  const manual = (slot.materials || []).map(id => materialById(id)).filter(Boolean);
+  const fromPlan = planMaterialsFor(slot.grade, slot.unit);
+  const seen = new Set(manual.map(m => m.id));
+  return manual.concat(fromPlan.filter(m => !seen.has(m.id)));
+}
+function filterMaterials(list, f) {
+  return list.filter(m => {
+    if (f.category && m.category !== f.category) return false;
+    if (f.grade && String(m.grade || '') !== String(f.grade)) return false;
+    if (f.unit && String(m.unit || '') !== String(f.unit)) return false;
+    if (f.q) {
+      const hay = [m.title, m.category, m.unit, m.fileName].join(' ').toLowerCase();
+      if (!hay.includes(f.q.toLowerCase())) return false;
+    }
+    return true;
+  });
+}
+function categoryOptions(selected, allLabel) {
+  return (allLabel ? '<option value="">' + allLabel + '</option>' : '') +
+    core.materialCategories.map(c => '<option value="' + esc(c) + '"' + (selected === c ? ' selected' : '') + '>' + esc(c) + '</option>').join('');
+}
+function gradeOptions(selected) {
+  return '<option value="">全学年</option>' + [3,4,5,6].map(g =>
+    '<option value="' + g + '"' + (String(selected) === String(g) ? ' selected' : '') + '>' + g + '年</option>').join('');
+}
+function renderMaterials() {
+  const box = $('materialsBox');
+  if (!box) return;
+  $('linkCategory').innerHTML = categoryOptions($('linkCategory').value || core.materialCategories[0]);
+  $('categoryList').textContent = 'カテゴリー：' + core.materialCategories.join('／');
+  const units = [...new Set(allMaterials().map(m => m.unit).filter(Boolean))].sort();
+  $('matFilterCategory').innerHTML = categoryOptions(matFilter.category, 'すべて');
+  $('matFilterGrade').value = matFilter.grade;
+  $('matFilterUnit').innerHTML = '<option value="">すべて</option>' +
+    units.map(u => '<option value="' + esc(u) + '"' + (matFilter.unit === u ? ' selected' : '') + '>' + esc(u) + '</option>').join('');
+  if (document.activeElement !== $('matSearch')) $('matSearch').value = matFilter.q;
+  renderPending();
+  const list = filterMaterials(allMaterials(), matFilter);
+  box.innerHTML = list.length ? list.map(m =>
+    '<div class="mat-card"><strong>' + esc(m.title) + '</strong> ' +
+    '<span class="small">' + esc(m.category || '') + (m.grade ? '・' + esc(m.grade) + '年' : '・全学年') +
+    (m.unit ? '・' + esc(m.unit) : '') + '・' + (m.scope === 'common' ? '共通' : '自分だけ') +
+    (m.kind === 'link' ? '・リンク' : '・ファイル') +
+    (m.pdfFileId ? '・PDF変換済み' : '') + (m.convertNote ? '・' + esc(m.convertNote) : '') + '</span><br>' +
+    '<button data-mat-open="' + esc(m.id) + '">開く／印刷</button>' +
+    ((m.scope === 'own' || isAdmin) ? '<button data-mat-del="' + esc(m.id) + '">削除</button>' : '') +
+    '</div>').join('')
+    : '<p class="note">条件に合う教材がありません。上のドラッグ＆ドロップかリンク登録で追加してください。</p>';
+  box.querySelectorAll('[data-mat-open]').forEach(el => el.onclick = () => openMaterial(el.dataset.matOpen));
+  box.querySelectorAll('[data-mat-del]').forEach(el => el.onclick = () => deleteMaterial(el.dataset.matDel));
+}
+function renderPending() {
+  const box = $('pendingBox');
+  if (!box) return;
+  box.innerHTML = pendingFiles.length ? '<h3>登録するファイル（カテゴリー・学年・Unitを選んでください）</h3>' +
+    pendingFiles.map((pf, i) =>
+      '<div class="mat-card"><strong>' + esc(pf.file.name) + '</strong> <span class="small">' + Math.round(pf.file.size / 1024) + 'KB</span>' +
+      '<div class="grid">' +
+      '<label>タイトル<input data-pf="' + i + '|title" value="' + esc(pf.title) + '"></label>' +
+      '<label>カテゴリー<select data-pf="' + i + '|category">' + categoryOptions(pf.category) + '</select></label>' +
+      '<label>学年<select data-pf="' + i + '|grade">' + gradeOptions(pf.grade) + '</select></label>' +
+      '<label>Unit／授業<input data-pf="' + i + '|unit" value="' + esc(pf.unit) + '" placeholder="Unit1ー① など"></label>' +
+      '<label>公開範囲<select data-pf="' + i + '|scope"><option value="own"' + (pf.scope === 'own' ? ' selected' : '') + '>自分だけ</option><option value="common"' + (pf.scope === 'common' ? ' selected' : '') + '>共通（管理者のみ）</option></select></label>' +
+      '<button data-pf-del="' + i + '">外す</button></div></div>').join('') +
+    '<button id="btnRegisterPending">上のファイルを教材として登録（学校Googleへアップロード）</button> <span class="small" id="pendingStatus"></span>'
+    : '';
+  box.querySelectorAll('[data-pf]').forEach(el => el.onchange = () => {
+    const a = el.dataset.pf.split('|');
+    pendingFiles[Number(a[0])][a[1]] = el.value;
+  });
+  box.querySelectorAll('[data-pf-del]').forEach(el => el.onclick = () => { pendingFiles.splice(Number(el.dataset.pfDel), 1); renderPending(); });
+  const btn = $('btnRegisterPending');
+  if (btn) btn.onclick = registerPending;
+}
+function addPendingFiles(fileList) {
+  [...fileList].forEach(file => {
+    pendingFiles.push({ file, title: file.name.replace(/\.[^.]+$/, ''),
+      category: core.materialCategories[0] || 'その他', grade: '', unit: '', scope: 'own' });
+  });
+  renderPending();
+}
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(',')[1] || '');
+    r.onerror = () => reject(new Error('ファイルを読めませんでした'));
+    r.readAsDataURL(file);
+  });
+}
+async function pollUpload(id) {
+  for (let i = 0; i < 20; i++) {
+    await new Promise(r => setTimeout(r, 2000));
+    const d = await jsonp('getUploadStatus', { id });
+    if (d.ok && d.value) return d.value;
+  }
+  return null;
+}
+function addMaterialMeta(meta) {
+  if (meta.scope === 'common') {
+    if (!commonData) commonData = {};
+    if (!Array.isArray(commonData.materialsCommon)) commonData.materialsCommon = [];
+    commonData.materialsCommon.push(meta);
+  } else {
+    core.materials.push(meta);
+  }
+  cache(); setDirty(true);
+}
+async function registerPending() {
+  const status = $('pendingStatus');
+  for (const pf of pendingFiles.slice()) {
+    if (pf.file.size > 10 * 1024 * 1024) { status.textContent = pf.file.name + ' は10MBを超えるため登録できません。'; return; }
+    if (pf.scope === 'common' && !isAdmin) { status.textContent = '共通教材の登録は管理者だけです。ログイン確認をしてください。'; return; }
+    status.textContent = pf.file.name + ' をアップロード中…（PDF変換を含むため時間がかかることがあります）';
+    try {
+      const id = 'm' + Date.now() + Math.floor(Math.random() * 100000);
+      const base64 = await fileToBase64(pf.file);
+      await post({ action: 'uploadMaterial', id, name: pf.file.name,
+        mime: pf.file.type || 'application/octet-stream', base64, scope: pf.scope });
+      const result = await pollUpload(id);
+      if (!result || !result.ok) {
+        status.textContent = '登録を確認できませんでした。Code.gsを最新版に貼り替えて新バージョンで再デプロイしたか確認してください。' +
+          (result && result.error ? '（' + result.error + '）' : '');
+        return;
+      }
+      addMaterialMeta({ id, title: pf.title || pf.file.name, category: pf.category, grade: pf.grade,
+        unit: pf.unit, scope: pf.scope, kind: 'file', fileName: pf.file.name, mime: pf.file.type || '',
+        fileId: result.fileId || '', pdfFileId: result.pdfFileId || '',
+        convertNote: result.pdfFileId ? '' : (result.convertNote || 'PDF変換はできませんでした（原本のまま保存）') });
+      pendingFiles = pendingFiles.filter(x => x !== pf);
+      renderMaterials(); renderWeek();
+    } catch(e) { status.textContent = '登録失敗: ' + e.message; return; }
+  }
+  renderMaterials();
+  log('教材を登録しました。右下の「学校Googleへ保存」も押してください。');
+}
+async function deleteMaterial(id) {
+  const m = materialById(id);
+  if (!m || !confirm('教材「' + m.title + '」を削除しますか。')) return;
+  if (m.fileId || m.pdfFileId) {
+    try { await post({ action: 'trashMaterial', fileId: m.fileId || '', pdfFileId: m.pdfFileId || '', scope: m.scope }); } catch(e) {}
+  }
+  if (m.scope === 'common') commonData.materialsCommon = (commonData.materialsCommon || []).filter(x => x.id !== id);
+  else core.materials = core.materials.filter(x => x.id !== id);
+  cache(); setDirty(true); renderAll();
+}
+function base64ToBlob(base64, mime) {
+  const bin = atob(base64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: mime || 'application/octet-stream' });
+}
+async function openMaterial(id) {
+  const m = materialById(id);
+  if (!m) return;
+  if (m.kind === 'link' && !m.pdfFileId) {
+    window.open(m.url, '_blank', 'noopener');
+    return;
+  }
+  const fileId = m.pdfFileId || m.fileId;
+  if (!fileId) { if (m.url) window.open(m.url, '_blank', 'noopener'); return; }
+  const win = window.open('', '_blank');
+  if (win) win.document.write('教材を読み込み中…');
+  try {
+    const d = await jsonp('getMaterialFile', { fileId });
+    if (!d.ok || !d.value || !d.value.base64) throw new Error((d && d.error) || '取得できませんでした');
+    const url = URL.createObjectURL(base64ToBlob(d.value.base64, d.value.mime));
+    if (win) win.location.href = url; else window.open(url, '_blank', 'noopener');
+  } catch(e) {
+    if (win) win.document.write('教材を開けませんでした: ' + esc(e.message) + '<br>Code.gsを最新版に貼り替えて新バージョンで再デプロイしたか確認してください。');
+    log('教材を開けませんでした: ' + e.message);
+  }
+}
+function renderPlan() {
+  const box = $('planBox');
+  if (!box) return;
+  $('planGrade').value = planGrade;
+  $('planAdminNote').textContent = isAdmin ? '管理者として編集できます。' :
+    '編集は管理者だけです（接続・ログイン確認で管理者かどうか確認できます）。今は閲覧のみです。';
+  const units = planUnits(planGrade);
+  const dis = isAdmin ? '' : ' disabled';
+  box.innerHTML = units.length ? units.map((u, ui) =>
+    '<div class="plan-unit"><div class="grid">' +
+    '<label>Unit名<input data-unit-name="' + ui + '" value="' + esc(u.name) + '"' + dis + '></label>' +
+    '<button data-unit-del="' + ui + '"' + dis + '>このUnitを削除</button>' +
+    '<button data-lesson-add="' + ui + '"' + dis + '>時間を追加</button></div>' +
+    '<p class="small">' + esc(planGrade) + '年・年間計画：' + esc(u.name) + '（全' + (u.lessons || []).length + '時間）</p>' +
+    (u.lessons || []).map((lesson, li) => {
+      const mats = (lesson.materials || []).map(id => materialById(id)).filter(Boolean);
+      return '<div class="plan-lesson"><strong>' + esc(u.name) + 'ー' + (li + 1) + '時間目</strong> ' +
+        '<label>めあて<input data-lesson-goal="' + ui + '|' + li + '" value="' + esc(lesson.goal || '') + '"' + dis + '></label> ' +
+        '<button data-lesson-del="' + ui + '|' + li + '"' + dis + '>この時間を削除</button><br>' +
+        (mats.length ? mats.map(m => '<span class="mat-chip">' + esc(m.title) +
+          ' <button type="button" data-open-mat="' + esc(m.id) + '">開く</button>' +
+          (isAdmin ? '<button type="button" data-plan-remove-mat="' + ui + '|' + li + '|' + esc(m.id) + '">×</button>' : '') +
+          '</span>').join('') : '<span class="small">教材なし</span>') +
+        (isAdmin ? '<div class="slot-mats"><select class="nodirty" data-plan-pick="' + ui + '|' + li + '">' +
+          '<option value="">教材を付ける…</option>' +
+          allMaterials().map(m => '<option value="' + esc(m.id) + '">' + esc(m.title) + (m.category ? '（' + esc(m.category) + '）' : '') + '</option>').join('') +
+          '</select></div>' : '') +
+        '</div>';
+    }).join('') + '</div>').join('')
+    : '<p class="note">この学年の単元計画はまだありません。上の「Unit名」と「時間数」を入れて「Unitを追加」から作れます。</p>';
+  box.querySelectorAll('[data-unit-name]').forEach(el => el.onchange = () => {
+    planUnits(planGrade)[Number(el.dataset.unitName)].name = el.value; setDirty(true); renderPlan(); renderWeek();
+  });
+  box.querySelectorAll('[data-unit-del]').forEach(el => el.onclick = () => {
+    const units2 = planData().grades[planGrade].units;
+    if (!confirm('Unit「' + units2[Number(el.dataset.unitDel)].name + '」を削除しますか。')) return;
+    units2.splice(Number(el.dataset.unitDel), 1); setDirty(true); renderPlan(); renderWeek();
+  });
+  box.querySelectorAll('[data-lesson-add]').forEach(el => el.onclick = () => {
+    planUnits(planGrade)[Number(el.dataset.lessonAdd)].lessons.push({ goal: '', materials: [] });
+    setDirty(true); renderPlan();
+  });
+  box.querySelectorAll('[data-lesson-del]').forEach(el => el.onclick = () => {
+    const a = el.dataset.lessonDel.split('|');
+    planUnits(planGrade)[Number(a[0])].lessons.splice(Number(a[1]), 1);
+    setDirty(true); renderPlan(); renderWeek();
+  });
+  box.querySelectorAll('[data-lesson-goal]').forEach(el => el.onchange = () => {
+    const a = el.dataset.lessonGoal.split('|');
+    planUnits(planGrade)[Number(a[0])].lessons[Number(a[1])].goal = el.value; setDirty(true);
+  });
+  box.querySelectorAll('[data-plan-pick]').forEach(el => el.onchange = () => {
+    if (!el.value) return;
+    const a = el.dataset.planPick.split('|');
+    const lesson = planUnits(planGrade)[Number(a[0])].lessons[Number(a[1])];
+    lesson.materials = Array.isArray(lesson.materials) ? lesson.materials : [];
+    if (!lesson.materials.includes(el.value)) lesson.materials.push(el.value);
+    setDirty(true); renderPlan(); renderWeek();
+  });
+  box.querySelectorAll('[data-plan-remove-mat]').forEach(el => el.onclick = () => {
+    const a = el.dataset.planRemoveMat.split('|');
+    const lesson = planUnits(planGrade)[Number(a[0])].lessons[Number(a[1])];
+    lesson.materials = (lesson.materials || []).filter(id => id !== a[2]);
+    setDirty(true); renderPlan(); renderWeek();
+  });
+  box.querySelectorAll('[data-open-mat]').forEach(el => el.onclick = () => openMaterial(el.dataset.openMat));
+}
+/* 教材・計画の操作 */
+(function () {
+  const dz = $('dropZone');
+  ['dragenter','dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('over'); }));
+  ['dragleave','drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('over'); }));
+  dz.addEventListener('drop', e => addPendingFiles(e.dataTransfer.files));
+  $('matFileInput').onchange = e => { addPendingFiles(e.target.files); e.target.value = ''; };
+  $('matSearch').oninput = e => { matFilter.q = e.target.value; renderMaterials(); };
+  $('matFilterCategory').onchange = e => { matFilter.category = e.target.value; renderMaterials(); };
+  $('matFilterGrade').onchange = e => { matFilter.grade = e.target.value; renderMaterials(); };
+  $('matFilterUnit').onchange = e => { matFilter.unit = e.target.value; renderMaterials(); };
+  $('btnAddCategory').onclick = () => {
+    const name = $('newCategory').value.trim();
+    if (!name) return;
+    if (!core.materialCategories.includes(name)) core.materialCategories.push(name);
+    $('newCategory').value = '';
+    cache(); setDirty(true); renderMaterials();
+  };
+  $('btnAddLink').onclick = async () => {
+    const url = $('linkUrl').value.trim();
+    const title = $('linkTitle').value.trim() || url;
+    if (!/^https?:\/\//.test(url)) { log('リンクURLは https:// から始まる形で入れてください。'); return; }
+    const scope = $('linkScope').value;
+    if (scope === 'common' && !isAdmin) { log('共通教材の登録は管理者だけです。ログイン確認をしてください。'); return; }
+    const meta = { id: 'm' + Date.now() + Math.floor(Math.random() * 100000), title,
+      category: $('linkCategory').value, grade: $('linkGrade').value, unit: $('linkUnit').value.trim(),
+      scope, kind: 'link', url, fileId: '', pdfFileId: '', convertNote: '' };
+    if (/docs\.google\.com\/(document|spreadsheets|presentation)\//.test(url)) {
+      log('Googleドキュメント等をPDF化しています…');
+      try {
+        await post({ action: 'convertLinkMaterial', id: meta.id, url, scope });
+        const result = await pollUpload(meta.id);
+        if (result && result.ok && result.pdfFileId) meta.pdfFileId = result.pdfFileId;
+        else meta.convertNote = 'PDF変換はできませんでした（リンクのまま保存）';
+      } catch(e) { meta.convertNote = 'PDF変換はできませんでした（リンクのまま保存）'; }
+    }
+    addMaterialMeta(meta);
+    $('linkTitle').value = ''; $('linkUrl').value = ''; $('linkUnit').value = '';
+    renderMaterials(); renderWeek();
+    log('リンク教材を登録しました。右下の「学校Googleへ保存」も押してください。');
+  };
+  $('planGrade').onchange = e => { planGrade = e.target.value; renderPlan(); };
+  $('btnAddUnit').onclick = () => {
+    if (!isAdmin) { log('単元計画の編集は管理者だけです。接続・ログイン確認で管理者かどうか確認してください。'); return; }
+    const name = $('newUnitName').value.trim() || ('Unit' + (planUnits(planGrade).length + 1));
+    const count = Math.max(1, Math.min(30, Number($('newUnitLessons').value) || 1));
+    const data = planData();
+    if (!data.grades[planGrade]) data.grades[planGrade] = { units: [] };
+    data.grades[planGrade].units.push({ id: 'u' + Date.now(), name,
+      lessons: Array.from({ length: count }, () => ({ goal: '', materials: [] })) });
+    $('newUnitName').value = '';
+    setDirty(true); renderPlan();
+  };
+})();
 
 $('btnDraft').onclick = () => {
   const v = $('paste').value;
@@ -776,7 +1291,7 @@ $('btnDraft').onclick = () => {
     '下書き（' + lines.length + '行）— 確認・修正してから反映します。\n\n' + v;
 };
 
-function renderAll() { renderWeek(); renderSettings(); renderBase(); renderProgress(); }
+function renderAll() { renderWeek(); renderSettings(); renderBase(); renderProgress(); renderMaterials(); renderPlan(); }
 renderAll();
 </script>
 </body>
