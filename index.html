@@ -5,11 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>教員用サイト</title>
 <style>
+  html, body { max-width: 100%; overflow-x: hidden; }
   body { font-family: sans-serif; margin: 0; color: #222; background: #f7f7f5; }
   .banner { position: sticky; top: 0; z-index: 10; background: #fff3cd; border-bottom: 2px solid #e0a800; padding: 10px 16px; font-weight: bold; }
-  main { max-width: 1280px; margin: 0 auto; padding: 16px 14px 120px; }
-  section { background: #fff; border: 1px solid #ddd; border-radius: 10px; padding: 14px; margin: 14px 0; }
-  input, select, textarea { padding: 6px; box-sizing: border-box; }
+  main { max-width: 1280px; width: 100%; box-sizing: border-box; margin: 0 auto; padding: 16px 14px 120px; }
+  section { background: #fff; border: 1px solid #ddd; border-radius: 10px; padding: 14px; margin: 14px 0; box-sizing: border-box; max-width: 100%; }
+  input, select, textarea { padding: 6px; box-sizing: border-box; max-width: 100%; }
   input[type=url], input[type=password] { width: 100%; }
   textarea { width: 100%; min-height: 130px; }
   button { padding: 7px 12px; margin: 4px 4px 4px 0; cursor: pointer; }
@@ -87,7 +88,11 @@
   #tab-week .mat-chip button { padding: 2px 4px; }
   #tab-week .week-table th .date-big { font-size: 1.25em; }
   #tab-week .week-table textarea.day-memo { min-height: 44px; }
+  #weekSelect, #printFrom, #printTo { max-width: 46vw; }
+  .week-wrap { overflow-x: hidden; max-width: 100%; }
   @media (max-width: 900px) {
+    main { padding: 10px 6px 120px; }
+    section { padding: 8px; }
     #tab-week .week-table th:first-child { width: 40px; }
     #tab-week .week-table th, #tab-week .week-table td { padding: 3px; font-size: 0.8em; }
     #tab-week .week-table input, #tab-week .week-table select { padding: 2px; }
@@ -96,7 +101,7 @@
   .print-range { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   #printArea { display: none; }
   /* 左辺はファイルに綴じるため左余白を広めに */
-  @page { size: A4 portrait; margin: 6mm 7mm 6mm 19mm; }
+  @page { size: A4 portrait; margin: 5mm 6mm 5mm 19mm; }
   @media print {
     .banner, .noprint, .savebar, .modal-bg, #endedScreen,
     #tab-week, #tab-settings, #tab-base, #tab-progress, #tab-ai, #tab-materials, #tab-plan, #todayBox { display: none !important; }
@@ -104,25 +109,26 @@
     main { max-width: none; margin: 0; padding: 0; }
     section { border: none; padding: 0; margin: 0; }
     #printArea { display: block; }
-    .print-page { height: 284mm; overflow: hidden; page-break-after: always; break-after: page; }
+    .print-page { height: 274mm; overflow: hidden; page-break-after: always; break-after: page; }
     .print-page:last-child { page-break-after: auto; break-after: auto; }
-    .print-page h2 { font-size: 14pt; margin: 0 0 3mm; }
-    .week-table { table-layout: fixed; width: 100%; height: 272mm; }
+    .print-page h2 { font-size: 13pt; margin: 0 0 2mm; }
+    .week-table { table-layout: fixed; width: 100%; height: 264mm; }
     .week-table th, .week-table td { padding: 1.5mm; font-size: 9.5pt; line-height: 1.35; overflow: hidden; }
-    .week-table tr:first-child th { height: 12mm; }
+    .week-table tr:first-child th { height: 11mm; }
     .week-table th .dow { font-size: 11pt; }
-    .week-table th .date-big { font-size: 16pt; }
+    .week-table th .date-big { font-size: 15pt; }
     /* 予定行は印刷では空欄（手書き用） */
-    .week-table tr.event-row td, .week-table tr.event-row th { height: 13mm; }
+    .week-table tr.event-row td, .week-table tr.event-row th { height: 11mm; }
     .week-table tr.event-row input { display: none !important; }
-    .week-table tr.period-row { height: 33.5mm; }
-    .week-table tr.lunch-row th, .week-table tr.lunch-row td { height: 9mm; }
+    .week-table tr.period-row { height: 34mm; }
+    /* 給食は学校名のみ入る高さ */
+    .week-table tr.lunch-row th, .week-table tr.lunch-row td { height: 6mm; padding-top: 0.5mm; padding-bottom: 0.5mm; }
     /* 放課後・メモは6校時の下に日ごとの行 */
-    .week-table tr.memo-row th, .week-table tr.memo-row td { height: 36mm; }
+    .week-table tr.memo-row th, .week-table tr.memo-row td { height: 32mm; }
     .week-table textarea.day-memo { display: none !important; }
-    .print-day-memo { height: 32mm; padding: 0 1mm; font-size: 10pt;
-      line-height: 8mm; white-space: pre-wrap; word-break: break-word; overflow: hidden;
-      background: repeating-linear-gradient(to bottom, transparent 0, transparent calc(8mm - 1px), #ccc calc(8mm - 1px), #ccc 8mm); }
+    .print-day-memo { height: 28mm; padding: 0 1mm; font-size: 10pt;
+      line-height: 7mm; white-space: pre-wrap; word-break: break-word; overflow: hidden;
+      background: repeating-linear-gradient(to bottom, transparent 0, transparent calc(7mm - 1px), #ccc calc(7mm - 1px), #ccc 7mm); }
     .week-table th:first-child { width: 14mm; }
     .print-only { display: block; }
     /* 枠内印刷：学校 学年／時間（小さく）／単元番号と教材有／メモ用の空白（枠なし） */
@@ -190,7 +196,7 @@
     </div>
     <p class="note noprint">各枠は「学校・学年・授業／空白」「時間・印刷部数」「単元番号（Unit1ー①）」「教材指定と印刷ボタン」「メモ欄」の順です。めあては表示しません。印刷は1週1枚（A4）で、枠内は「学校・学年」「時間（小さく）」「単元番号と教材有（あるときのみ）」「メモ用の空白」になります。週案は開始週〜終了週を指定してまとめて印刷もできます。空白は時数として数えます（授業なしは時数外）。祝日・長期休みは自動で授業なしになります。学校・学年・授業／空白はその週だけプルダウンで変えられます（基本時間割は変わりません）。</p>
     <div id="todayBox"></div>
-    <div style="overflow-x:auto"><table id="weekTable" class="week-table"></table></div>
+    <div class="week-wrap"><table id="weekTable" class="week-table"></table></div>
   </section>
   <div id="printArea" aria-hidden="true"></div>
 
