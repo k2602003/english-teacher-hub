@@ -427,7 +427,7 @@ $('connBox').open = !($('endpoint').value && $('token').value);
   btn.addEventListener('keyup', hide);
 })();
 function conn() {
-  const base = $('endpoint').value.trim(), token = $('token').value;
+  const base = $('endpoint').value.trim(), token = $('token').value.trim();
   if (!/^https:\/\/script\.google\.com\//.test(base)) { log('URLが正しくありません。https://script.google.com/…/exec の形で貼ってください。'); return null; }
   if (token.length < 10) { log('合言葉は10文字以上です。Code.gs の ACCESS_TOKEN と同じものを入れてください。'); return null; }
   return { base, token };
@@ -455,22 +455,27 @@ async function post(body) {
 $('btnSaveConn').onclick = () => {
   if (!conn()) return;
   localStorage.setItem('teacherHubEndpoint', $('endpoint').value.trim());
-  localStorage.setItem('teacherHubToken', $('token').value);
+  localStorage.setItem('teacherHubToken', $('token').value.trim());
   log('URLと合言葉をこの端末に保存しました。');
 };
+function connError(d) {
+  if (d && d.error === 'token_not_allowed') return '失敗：合言葉が一致していません。コード先頭の ACCESS_TOKEN と、ここに入れた合言葉を同じにしてください（前後の空白は自動で除きます）。コードを直したら、新バージョンで再デプロイが必要です。';
+  if (d && d.error === 'domain_not_allowed') return '失敗：学校アカウントのドメインが合っていません。コード先頭の ALLOWED_DOMAIN を学校ドメインに直し、新バージョンで再デプロイしてください。';
+  return '失敗: ' + JSON.stringify(d);
+}
 $('btnWhoami').onclick = async () => {
   log('ログイン確認中…');
   try {
     const d = await jsonp('whoami');
     if (d.ok) { isAdmin = !!d.isAdmin; renderPlan(); renderMaterials(); }
-    log(d.ok ? 'ログインOK: ' + d.email + (d.isAdmin ? '（管理者）' : '') : '失敗: ' + JSON.stringify(d));
+    log(d.ok ? 'ログインOK: ' + d.email + (d.isAdmin ? '（管理者）' : '') : connError(d));
   } catch(e) { log('失敗: ' + e.message); }
 };
 $('btnLoad').onclick = async () => {
   log('読み込み中…');
   try {
     const d = await jsonp('getTeacher', { key: 'core' });
-    if (!d.ok) { log('読み込み失敗: ' + JSON.stringify(d)); return; }
+    if (!d.ok) { log('読み込み' + connError(d)); return; }
     if (d.value) { core = Object.assign(defaultCore(), d.value); migrateWeekMemos();
       core.materials = Array.isArray(core.materials) ? core.materials : [];
       if (!Array.isArray(core.materialCategories) || !core.materialCategories.length)
@@ -787,8 +792,9 @@ function weekTableHtml(start) {
         if (mats.length) {
           html += '<div class="slot-mats">' + mats.map(m =>
             '<span class="mat-chip">' + esc(m.title) +
-            ' <button type="button" data-open-mat="' + esc(m.id) + '" title="教材を開いて印刷">' +
-            (copies ? '印刷（' + copies + '部）' : '開く') + '</button>' +
+            ' <button type="button" data-print-mat="' + esc(m.id) + '" data-copies="' + copies +
+            '" title="印刷ダイアログを開く（部数はダイアログで指定）">' +
+            (copies ? '印刷（' + copies + '部）' : '印刷') + '</button>' +
             (m.fromPlan ? '' : '<button type="button" data-remove-mat="' + ds + '|' + s.key + '|' + esc(m.id) + '" title="この枠から外す">×</button>') +
             '</span>').join('') + '</div>';
         }
@@ -891,7 +897,7 @@ function renderWeek() {
     setOverride(a[0], a[1], { materials: cur.materials.filter(id => id !== a[2]) });
     setDirty(true); renderWeek();
   });
-  $('weekTable').querySelectorAll('[data-open-mat]').forEach(el => el.onclick = () => openMaterial(el.dataset.openMat));
+  $('weekTable').querySelectorAll('[data-print-mat]').forEach(el => el.onclick = () => printMaterial(el.dataset.printMat, Number(el.dataset.copies) || 0));
   $('weekTable').querySelectorAll('[data-done]').forEach(el => el.onchange = () => {
     if (el.checked) core.done[el.dataset.done] = { schoolId: el.dataset.school, grade: el.dataset.grade, type: el.dataset.slotType || 'lesson' };
     else delete core.done[el.dataset.done];
@@ -1376,12 +1382,14 @@ function renderMaterials() {
         '</div>'
       : '<div><strong>' + esc(m.title) + '</strong></div>';
     return '<div class="mat-card">' + head + meta + '<br>' +
-      '<button data-mat-open="' + esc(m.id) + '">開く／印刷</button>' +
+      '<button data-mat-open="' + esc(m.id) + '">開く</button>' +
+      '<button data-mat-print="' + esc(m.id) + '">印刷</button>' +
       (editable ? '<button data-mat-del="' + esc(m.id) + '">削除</button>' : '') +
       '</div>';
   }).join('')
     : '<p class="note">条件に合う教材がありません。上のドラッグ＆ドロップかリンク登録で追加してください。</p>';
   box.querySelectorAll('[data-mat-open]').forEach(el => el.onclick = () => openMaterial(el.dataset.matOpen));
+  box.querySelectorAll('[data-mat-print]').forEach(el => el.onclick = () => printMaterial(el.dataset.matPrint, 0));
   box.querySelectorAll('[data-mat-del]').forEach(el => el.onclick = () => deleteMaterial(el.dataset.matDel));
   /* 一覧で名前・カテゴリー・学年を直す。入力中の欄が消えないよう一覧自体は描き直さない。 */
   const afterMatEdit = () => { cache(); setDirty(true); renderWeek(); renderPlan(); };
@@ -1587,6 +1595,57 @@ async function openMaterial(id) {
   } catch(e) {
     if (win) win.document.write('教材を開けませんでした: ' + esc(e.message) + '<br>Code.gsを最新版に貼り替えて新バージョンで再デプロイしたか確認してください。');
     log('教材を開けませんでした: ' + e.message);
+  }
+}
+/* 教材をPDF画面に飛ばず、印刷ダイアログを直接開く。
+   部数はブラウザ仕様でサイトから指定できないため、ダイアログで指定してもらう。 */
+async function printMaterial(id, copies) {
+  const m = materialById(id);
+  if (!m) return;
+  const copiesNote = copies ? '印刷ダイアログで部数を' + copies + '部にしてください。' : '';
+  if (m.kind === 'link' && !m.pdfFileId) {
+    window.open(m.url, '_blank', 'noopener');
+    log('リンク教材は自動で印刷ダイアログを開けないため、開いた画面で印刷してください。' + copiesNote);
+    return;
+  }
+  const fileId = m.pdfFileId || m.fileId;
+  if (!fileId) {
+    if (m.url) window.open(m.url, '_blank', 'noopener');
+    log('教材ファイルがありません。' + copiesNote);
+    return;
+  }
+  log('教材「' + m.title + '」を読み込み中…');
+  try {
+    const d = await jsonp('getMaterialFile', { fileId });
+    if (!d.ok || !d.value || !d.value.base64) throw new Error((d && d.error) || '取得できませんでした');
+    const mime = d.value.mime || m.mime || '';
+    const blob = base64ToBlob(d.value.base64, mime);
+    const url = URL.createObjectURL(blob);
+    if (!/pdf|image\//.test(mime)) {
+      window.open(url, '_blank', 'noopener');
+      log('PDFに変換できていない教材のため、印刷ダイアログを自動で開けません。開いたファイルから印刷してください。' + copiesNote);
+      return;
+    }
+    const frame = document.createElement('iframe');
+    frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+    frame.src = url;
+    frame.onload = () => {
+      setTimeout(() => {
+        try {
+          frame.contentWindow.focus();
+          frame.contentWindow.print();
+          log('印刷ダイアログを開きました。' + copiesNote);
+        } catch(e) {
+          window.open(url, '_blank', 'noopener');
+          log('印刷ダイアログを自動で開けなかったため、PDFを開きました。そこから印刷してください。' + copiesNote);
+        }
+        setTimeout(() => { frame.remove(); URL.revokeObjectURL(url); }, 60000);
+      }, 300);
+    };
+    document.body.appendChild(frame);
+  } catch(e) {
+    log('教材を印刷できませんでした: ' + e.message +
+      '（Code.gsを最新版に貼り替えて新バージョンで再デプロイしたか確認してください）');
   }
 }
 function renderPlan() {
