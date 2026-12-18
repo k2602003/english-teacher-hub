@@ -78,6 +78,10 @@
   .slot-mats select { max-width: 100%; }
   .plan-unit { border: 1px solid #ddd; border-radius: 8px; padding: 10px; margin: 10px 0; }
   .plan-overview th, .plan-overview td { text-align: center; white-space: nowrap; padding: 4px 8px; }
+  .cando-table th, .cando-table td { vertical-align: top; font-size: 0.85em; line-height: 1.45; padding: 5px 6px; }
+  .cando-table th { background: #eef2f7; }
+  .cando-table td.cando-unit { font-weight: bold; white-space: nowrap; background: #f7f9fc; text-align: center; }
+  .cando-grade-btns button.active { background: #1f6feb; color: #fff; border-color: #1f6feb; }
   .plan-lesson { border-top: 1px solid #eee; padding: 8px 0; }
   .week-table tr.lunch-row th, .week-table tr.lunch-row td { background: #fff8e1; font-weight: bold; }
   .week-table th .dow { font-size: 1.05em; }
@@ -116,6 +120,7 @@
   #printArea { display: none; }
   /* 左辺はファイルに綴じるため左余白を広めに */
   @page { size: A4 portrait; margin: 4mm 6mm 4mm 19mm; }
+  @page cando { size: A4 landscape; margin: 10mm; }
   @media print {
     .banner, .noprint, .savebar, .modal-bg, #endedScreen,
     #tab-week, #tab-settings, #tab-base, #tab-progress, #tab-ai, #tab-materials, #tab-plan, #todayBox { display: none !important; }
@@ -124,6 +129,10 @@
     section { border: none; padding: 0; margin: 0; }
     #printArea { display: block; }
     .print-page { height: 258mm; overflow: hidden; page-break-after: always; break-after: page; }
+    .cando-print-page { page: cando; page-break-after: always; break-after: page; }
+    .cando-print-page:last-child { page-break-after: auto; break-after: auto; }
+    .cando-print-page h2 { font-size: 14pt; margin: 0 0 3mm; }
+    .cando-print-page .cando-table th, .cando-print-page .cando-table td { border: 0.75pt solid #333; font-size: 8pt; padding: 1.2mm; }
     .print-page:last-child { page-break-after: auto; break-after: auto; }
     .print-page h2 { font-size: 14pt; line-height: 1.15; margin: 0 0 0.5mm; }
     .print-title-date { font-size: 17pt; font-weight: bold; }
@@ -2183,14 +2192,68 @@ function candoHtml(data, depth) {
   }
   return '<div>' + esc(String(data)) + '</div>';
 }
+let candoGrade = '3';
+const CANDO_DOMAINS = ['聞くこと','読むこと','話すこと［やり取り］','話すこと［発表］','書くこと','主な言語材料','中学校との関連'];
+function candoGradeData(data, grade) {
+  if (!data || typeof data !== 'object') return null;
+  const g = data[grade + '年'] || data[String(grade)];
+  return (g && typeof g === 'object' && Object.keys(g).some(k => /Unit|REVIEW/.test(k))) ? g : null;
+}
+function candoTableHtml(data, grade) {
+  const g = candoGradeData(data, grade);
+  if (!g) return '';
+  const units = Object.keys(g).filter(k => k !== '学期末の言語活動');
+  const domains = CANDO_DOMAINS.filter(d => units.some(u => g[u] && g[u][d]));
+  const term = g['学期末の言語活動'];
+  let html = '';
+  if (term && typeof term === 'object') {
+    html += '<table class="cando-table"><tr><th>学期末の言語活動</th>' +
+      ['1学期','2学期','3学期'].map(t => '<th>' + t + '</th>').join('') + '</tr><tr><td class="cando-unit">' +
+      grade + '年</td>' + ['1学期','2学期','3学期'].map(t => '<td>' + esc(term[t] || '') + '</td>').join('') +
+      '</tr></table>';
+  }
+  html += '<div style="overflow-x:auto"><table class="cando-table"><tr><th>Unit</th>' +
+    domains.map(d => '<th>' + esc(d) + '</th>').join('') + '</tr>' +
+    units.map(u => '<tr><td class="cando-unit">' + esc(u) + '</td>' +
+      domains.map(d => '<td>' + esc((g[u] && g[u][d]) || '') + '</td>').join('') + '</tr>').join('') +
+    '</table></div>';
+  return html;
+}
+function printCando(grades) {
+  const registered = commonLoaded && commonData && commonData.cando;
+  const data = registered || window.LATEST_CANDO;
+  const pages = grades.map(grade => {
+    const table = candoTableHtml(data, grade);
+    return table ? '<div class="cando-print-page"><h2>Can-doリスト（' + grade + '年）</h2>' + table + '</div>' : '';
+  }).filter(Boolean);
+  if (!pages.length) { log('印刷できるCan-doリストがありません。'); return; }
+  $('printArea').innerHTML = pages.join('');
+  printBuilt = true;
+  window.print();
+}
 function renderCando() {
   const box = $('candoBox');
   if (!box) return;
   const registered = commonLoaded && commonData && commonData.cando;
   const data = registered || window.LATEST_CANDO;
-  const html = candoHtml(data, 0);
+  if (!candoGradeData(data, candoGrade)) {
+    const html = candoHtml(data, 0);
+    box.innerHTML = html || '<p class="note">Can-doリストはまだ登録されていません。</p>';
+    return;
+  }
   box.innerHTML = (registered ? '' : '<p class="note">最新CanDoリスト（2026-12-18受領）を表示しています。</p>') +
-    (html || '<p class="note">Can-doリストはまだ登録されていません。</p>');
+    '<div class="grid cando-grade-btns">' +
+    [3,4,5,6].map(g => '<button type="button" data-cando-grade="' + g + '"' +
+      (String(g) === candoGrade ? ' class="active"' : '') + '>' + g + '年</button>').join('') +
+    '<button type="button" data-cando-print="' + candoGrade + '">この学年を印刷（PDF保存も可）</button>' +
+    '<button type="button" data-cando-print="all">全学年を印刷</button></div>' +
+    candoTableHtml(data, candoGrade);
+  box.querySelectorAll('[data-cando-grade]').forEach(el => el.onclick = () => {
+    candoGrade = el.dataset.candoGrade; renderCando();
+  });
+  box.querySelectorAll('[data-cando-print]').forEach(el => el.onclick = () => {
+    printCando(el.dataset.candoPrint === 'all' ? [3,4,5,6] : [Number(el.dataset.candoPrint)]);
+  });
 }
 function renderPlan() {
   const box = $('planBox');
