@@ -353,6 +353,7 @@ let planGrade = '3';
 let pendingFiles = [];
 let matFilter = { q: '', category: '', grade: '', unit: '' };
 let dirty = false;
+let saving = false;
 let savedSnapshot = coreSnapshot();
 function commonEditable() {
   const c = commonData || {};
@@ -366,8 +367,18 @@ function coreSnapshot() {
 function setDirty(v) {
   dirty = !!v;
   const msg = $('dirtyMsg'), btn = $('btnSaveFloat');
-  if (msg) { msg.textContent = dirty ? '未保存の変更があります' : '保存済み'; msg.classList.toggle('dirty', dirty); }
-  if (btn) btn.classList.toggle('dirty', dirty);
+  if (msg) {
+    msg.textContent = saving ? '保存中…' : (dirty ? '未保存の変更があります' : '保存済み');
+    msg.classList.toggle('dirty', dirty && !saving);
+  }
+  if (btn) btn.classList.toggle('dirty', dirty && !saving);
+}
+function setSaving(v) {
+  saving = !!v;
+  const btn = $('btnSaveFloat'), btn2 = $('btnSave');
+  if (btn) { btn.disabled = saving; btn.textContent = saving ? '保存中…' : '学校Googleへ保存'; }
+  if (btn2) btn2.disabled = saving;
+  setDirty(dirty);
 }
 function refreshDirty() { setDirty(coreSnapshot() !== savedSnapshot); }
 function isEditableTarget(el) {
@@ -554,9 +565,12 @@ async function saveCommonKey(key, value) {
   return false;
 }
 async function saveCore() {
+  if (saving) return false;
   fillMissingEnds();
   core.revision = Date.now();
   cache();
+  const savingSnapshot = coreSnapshot();
+  setSaving(true);
   log('保存中…（読み戻して確認します）');
   try {
     const before = JSON.parse(savedSnapshot);
@@ -582,10 +596,11 @@ async function saveCore() {
         }
       }
     }
-    savedSnapshot = coreSnapshot(); setDirty(false);
+    savedSnapshot = savingSnapshot;
     log('保存OK（読み戻し一致）。');
     return true;
   } catch(e) { log('保存失敗: ' + e.message); return false; }
+  finally { setSaving(false); refreshDirty(); }
 }
 $('btnSave').onclick = saveCore;
 $('btnSaveFloat').onclick = saveCore;
