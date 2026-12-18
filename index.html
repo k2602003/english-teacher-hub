@@ -60,6 +60,8 @@
   .grade-checks { display: inline-flex; flex-wrap: wrap; gap: 2px 10px; align-items: center; padding: 5px 2px; }
   .grade-checks label { display: inline-flex; flex-direction: row; gap: 3px; align-items: center; font-size: 0.95em; }
   .mat-warn { background: #fff3cd; border: 2px solid #e0a800; border-radius: 8px; padding: 8px 10px; margin: 6px 0; font-weight: bold; color: #7a4d00; }
+  .unit-start-note { background: #fff3cd; border: 1px solid #e0a800; border-radius: 8px; padding: 8px 10px; margin: 6px 0; color: #7a4d00; }
+  .unit-start-note button { margin: 6px 8px 0 0; padding: 4px 16px; font-weight: bold; cursor: pointer; }
   .mat-card.needs-input { border: 2px solid #e0a800; background: #fffdf2; }
   .slot-mats { margin-top: 4px; }
   .slot-mats select { max-width: 100%; }
@@ -111,9 +113,11 @@
     #printArea { display: block; }
     .print-page { height: 258mm; overflow: hidden; page-break-after: always; break-after: page; }
     .print-page:last-child { page-break-after: auto; break-after: auto; }
-    .print-page h2 { font-size: 13pt; margin: 0 0 1mm; }
-    .week-table { table-layout: fixed; width: 100%; }
-    .week-table th, .week-table td { padding: 1.5mm; font-size: 9.5pt; line-height: 1.35; overflow: hidden; }
+    .print-page h2 { font-size: 14pt; line-height: 1.15; margin: 0 0 0.5mm; }
+    .print-title-date { font-size: 17pt; font-weight: bold; }
+    /* 格子の太さはすべて同じにする */
+    .week-table { table-layout: fixed; width: 100%; border-collapse: collapse; }
+    .week-table th, .week-table td { border: 0.75pt solid #333; padding: 1.5mm; font-size: 9.5pt; line-height: 1.35; overflow: hidden; }
     .week-table tr:first-child th { height: 10mm; }
     .week-table th .dow { font-size: 11pt; }
     .week-table th .date-big { font-size: 15pt; }
@@ -124,11 +128,11 @@
     /* 給食は学校名のみ入る高さ */
     .week-table tr.lunch-row th, .week-table tr.lunch-row td { height: 6mm; padding-top: 0.5mm; padding-bottom: 0.5mm; }
     /* 放課後・メモは6校時の下に日ごとの行 */
-    .week-table tr.memo-row th, .week-table tr.memo-row td { height: 32mm; border-bottom: 2px solid #333; }
+    .week-table tr.memo-row th, .week-table tr.memo-row td { height: 32mm; border-bottom: 0.75pt solid #333; }
     .week-table textarea.day-memo { display: none !important; }
     .print-day-memo { height: 28mm; padding: 0 1mm; font-size: 10pt;
       line-height: 7mm; white-space: pre-wrap; word-break: break-word; overflow: hidden;
-      background: repeating-linear-gradient(to bottom, transparent 0, transparent calc(7mm - 1px), #ccc calc(7mm - 1px), #ccc 7mm); }
+      background: repeating-linear-gradient(to bottom, transparent 0, transparent calc(7mm - 0.75pt), #999 calc(7mm - 0.75pt), #999 7mm); }
     .week-table th:first-child { width: 14mm; }
     .print-only { display: block; }
     /* 枠内印刷：学校 学年／時間（小さく）／単元番号と教材有／メモ用の空白（枠なし） */
@@ -136,7 +140,7 @@
     .print-slot-head { font-weight: bold; font-size: 10.5pt; }
     .print-slot-time { font-size: 8pt; color: #333; min-height: 3.5mm; }
     .print-slot-unit { font-size: 10pt; min-height: 4.5mm; }
-    .print-mat-yes { font-weight: bold; border: 1px solid #333; border-radius: 2mm; padding: 0 1.5mm; font-size: 8.5pt; }
+    .print-mat-yes { font-weight: bold; border: 0.75pt solid #333; border-radius: 2mm; padding: 0 1.5mm; font-size: 8.5pt; }
     .print-memo-blank { flex: 1; }
   }
 </style>
@@ -734,7 +738,7 @@ function buildPrintArea(from, to) {
   if (to < from) { const t = from; from = to; to = t; }
   let html = '';
   for (let w = mondayOf(from); w <= mondayOf(to); w = addDays(w, 7)) {
-    html += '<div class="print-page"><h2>週間予定 <span class="small">' +
+    html += '<div class="print-page"><h2>週間予定 <span class="print-title-date">' +
       fmtDate(w) + ' 〜 ' + fmtDate(addDays(w, 4)) + '</span></h2>' +
       '<table class="week-table">' + weekTableHtml(w) + '</table></div>';
   }
@@ -851,6 +855,34 @@ function autoUnitLabel(dateStr, period, schoolId, grade, type) {
   autoLabelCache[cacheKey] = result;
   return result;
 }
+/* 単元開始日の確認。指定日がこのクラスの授業日でない場合は、次に授業がある日を提案する。
+   年度外・基本時間割に枠がない場合も知らせる（自動配置の動作自体は変えない）。 */
+function unitStartCheck(schoolId, grade, dateStr) {
+  if (!dateStr) return { note: '', proposed: '' };
+  const y = listYear();
+  const yearStart = y + '-04-01', yearEnd = (y + 1) + '-03-31';
+  if (dateStr < yearStart || dateStr > yearEnd)
+    return { note: '⚠ ' + y + '年度（' + yearStart + '〜' + yearEnd + '）の外の日付です。年を確認してください', proposed: '' };
+  const start = parseDateStr(dateStr);
+  if (!start) return { note: '', proposed: '' };
+  for (let i = 0; i < 120; i++) {
+    const d = addDays(start, i), dayIdx = (d.getDay() + 6) % 7;
+    if (dayIdx > 4) continue;
+    const ds = fmtDate(d);
+    for (let p = 1; p <= 6; p++) {
+      const s = slotFor(ds, dayIdx, p, true);
+      if (s.type === 'lesson' && s.schoolId === schoolId && String(s.grade) === String(grade)) {
+        if (ds === dateStr) return { note: '', proposed: '' };
+        return { note: 'この日はこのクラスの授業枠がないため、' + (d.getMonth() + 1) + '/' + d.getDate() + 'から①になります',
+                 proposed: ds };
+      }
+    }
+  }
+  return { note: '⚠ この日以降にこのクラスの授業枠が見つかりません。基本時間割を確認してください', proposed: '' };
+}
+/* OK／キャンセル待ちの単元開始（キー: 学校|学年|単元）。previous は変更前の開始日。 */
+let unitStartPending = {};
+let unitStartDismissed = {};
 function renderUnitStarts() {
   const box = $('unitStartBox');
   if (!box) return;
@@ -862,19 +894,70 @@ function renderUnitStarts() {
   const schoolId = schoolSel.value, grade = gradeSel.value;
   if (!schoolId) { box.innerHTML = '<p class="note">学校を登録すると、クラスごとの単元開始を指定できます。</p>'; return; }
   const starts = (core.unitStarts && core.unitStarts[schoolId] && core.unitStarts[schoolId][String(grade)]) || {};
-  box.innerHTML = '<table><tr><th>単元</th><th>開始日（このクラスの最初の授業日）</th></tr>' +
-    planUnitList(grade).map(u =>
-      '<tr><td>' + esc(u.name) + '（全' + u.lessons + '時間）</td>' +
-      '<td><input type="date" data-unit-start="' + esc(u.name) + '" value="' + esc(starts[u.name] || '') + '"></td></tr>'
-    ).join('') + '</table>';
-  box.querySelectorAll('[data-unit-start]').forEach(el => el.onchange = () => {
+  const hasBaseSlot = Object.values(core.base || {}).some(b => b && b.schoolId === schoolId && String(b.grade) === String(grade));
+  box.innerHTML = (hasBaseSlot ? '' :
+      '<p class="note">⚠ 基本時間割にこのクラスの枠がありません。開始日を指定しても週案に単元番号は出ません。先に基本時間割へこのクラスを入れてください。</p>') +
+    '<table><tr><th>単元</th><th>開始日（このクラスの最初の授業日）</th></tr>' +
+    planUnitList(grade).map(u => {
+      const key = schoolId + '|' + grade + '|' + u.name;
+      const check = unitStartCheck(schoolId, grade, starts[u.name] || '');
+      let noteHtml = '';
+      if (check.note && unitStartDismissed[key] !== (starts[u.name] || '')) {
+        noteHtml = '<div class="unit-start-note">' + esc(check.note);
+        if (check.proposed) {
+          const pd = parseDateStr(check.proposed);
+          noteHtml += '<br>OKを押すと、開始日を' + (pd.getMonth() + 1) + '/' + pd.getDate() +
+            'にして、その日から①②…と入ります。' +
+            '<br><button type="button" data-unit-start-ok="' + esc(u.name) + '">OK</button>' +
+            '<button type="button" data-unit-start-cancel="' + esc(u.name) + '">キャンセル</button>';
+        }
+        noteHtml += '</div>';
+      }
+      return '<tr><td>' + esc(u.name) + '（全' + u.lessons + '時間）</td>' +
+        '<td><input type="date" data-unit-start="' + esc(u.name) + '" value="' + esc(starts[u.name] || '') + '">' +
+        noteHtml + '</td></tr>';
+    }).join('') + '</table>';
+  const setStart = (unit, value) => {
     core.unitStarts = core.unitStarts || {};
     core.unitStarts[schoolId] = core.unitStarts[schoolId] || {};
     core.unitStarts[schoolId][String(grade)] = core.unitStarts[schoolId][String(grade)] || {};
-    if (el.value) core.unitStarts[schoolId][String(grade)][el.dataset.unitStart] = el.value;
-    else delete core.unitStarts[schoolId][String(grade)][el.dataset.unitStart];
+    if (value) core.unitStarts[schoolId][String(grade)][unit] = value;
+    else delete core.unitStarts[schoolId][String(grade)][unit];
     autoLabelCache = {};
     cache(); setDirty(true); renderWeek();
+  };
+  box.querySelectorAll('[data-unit-start]').forEach(el => el.onchange = () => {
+    const unit = el.dataset.unitStart;
+    const key = schoolId + '|' + grade + '|' + unit;
+    const previous = starts[unit] || '';
+    delete unitStartDismissed[key];
+    const check = unitStartCheck(schoolId, grade, el.value);
+    if (check.proposed)
+      unitStartPending[key] = { entered: el.value, proposed: check.proposed, previous: previous };
+    else delete unitStartPending[key];
+    setStart(unit, el.value);
+  });
+  box.querySelectorAll('[data-unit-start-ok]').forEach(el => el.onclick = () => {
+    const unit = el.dataset.unitStartOk;
+    const key = schoolId + '|' + grade + '|' + unit;
+    const check = unitStartCheck(schoolId, grade, starts[unit] || '');
+    delete unitStartPending[key];
+    delete unitStartDismissed[key];
+    if (check.proposed) setStart(unit, check.proposed);
+  });
+  box.querySelectorAll('[data-unit-start-cancel]').forEach(el => el.onclick = () => {
+    const unit = el.dataset.unitStartCancel;
+    const key = schoolId + '|' + grade + '|' + unit;
+    const pending = unitStartPending[key];
+    delete unitStartPending[key];
+    if (pending && pending.entered === (starts[unit] || '')) {
+      /* 入れたばかりの日付を取り消し、変更前の開始日に戻す */
+      setStart(unit, pending.previous);
+    } else {
+      /* 前から入っていた日付はそのままにして、注意だけ閉じる */
+      unitStartDismissed[key] = starts[unit] || '';
+      renderUnitStarts();
+    }
   });
 }
 function periodTime(school, period) {
