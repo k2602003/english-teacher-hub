@@ -209,12 +209,12 @@
       <button id="btnPrintRange">指定した週を印刷</button>
       <span class="small" id="printRangeInfo"></span>
     </div>
-    <p class="note noprint">各枠は「学校・学年・授業／空白」「時間・印刷部数」「単元番号（Unit1ー①）」「教材指定と印刷ボタン」「メモ欄」の順です。めあては表示しません。印刷は1週1枚（A4）で、枠内は「学校・学年」「時間（小さく）」「単元番号と教材有（あるときのみ）」「メモ用の空白」になります。週案は開始週〜終了週を指定してまとめて印刷もできます。空白は時数として数えます（授業なしは時数外）。祝日・長期休みは自動で授業なしになります。学校・学年・授業／空白はその週だけプルダウンで変えられます（基本時間割は変わりません）。</p>
+    <p class="note noprint">各枠は「学校・学年・授業／空白」「時間・印刷部数」「単元番号（Unit1ー①）」「教材指定と印刷ボタン」「メモ欄」の順です。めあては表示しません。印刷は1週1枚（A4）で、枠内は「学校・学年」「時間（小さく）」「単元番号と教材有（あるときのみ）」「メモ用の空白」になります。週案は開始週〜終了週を指定してまとめて印刷もできます。空白は時数として数えます（授業なしは時数外）。祝日と、設定した休み（長期休み・振休・学級閉鎖など）は自動で授業なしになります。学校・学年・授業／空白はその週だけプルダウンで変えられます（基本時間割は変わりません）。</p>
     <div id="todayBox"></div>
     <div class="week-wrap"><table id="weekTable" class="week-table"></table></div>
     <div class="noprint">
       <h3>クラスごとの単元開始</h3>
-      <p class="note">学校・学年ごとに、単元の開始日を1つ入れると、それ以降の単元は週案（基本時間割とその週の変更）に合わせて自動で入ります。開始日を変えると、その単元から指定し直せます（空欄に戻すと自動に戻ります）。授業日のうち、基本の時間割と違う日（週案で変更・追加した枠）は色を変えて表示します。＋－で、そのクラスだけ単元の時間数を伸ばしたり減らしたりできます。空白・授業なし・祝日・長期休みは進みません。枠に手で書いた単元番号が優先されます。変更後は右下の「学校Googleへ保存」を押してください。</p>
+      <p class="note">学校・学年ごとに、単元の開始日を1つ入れると、それ以降の単元は週案（基本時間割とその週の変更）に合わせて自動で入ります。開始日を変えると、その単元から指定し直せます（空欄に戻すと自動に戻ります）。授業日のうち、基本の時間割と違う日（週案で変更・追加した枠）は色を変えて表示します。＋－で、そのクラスだけ単元の時間数を伸ばしたり減らしたりできます。空白・授業なし・祝日・休み（振休・学級閉鎖など）は進みません。枠に手で書いた単元番号が優先されます。変更後は右下の「学校Googleへ保存」を押してください。</p>
       <div class="grid">
         <label>学校<select id="unitStartSchool" class="nodirty"></select></label>
         <label>学年<select id="unitStartGrade" class="nodirty"><option value="3">3年</option><option value="4">4年</option><option value="5">5年</option><option value="6">6年</option></select></label>
@@ -225,7 +225,7 @@
   <div id="printArea" aria-hidden="true"></div>
 
   <section id="tab-settings" hidden>
-    <h2>設定（兼務校・人数・校時時刻・長期休み）</h2>
+    <h2>設定（兼務校・人数・校時時刻・休み）</h2>
     <div class="grid">
       <label>年度<input type="number" id="setYear" style="width:90px"></label>
       <label>3・4年 年間時数<input type="number" id="setHours34" style="width:80px"></label>
@@ -236,9 +236,11 @@
     <button id="btnAddSchool">学校を追加</button>
     <h3>給食（曜日ごとに食べる学校）</h3>
     <div id="lunchBox" class="grid"></div>
-    <h3>長期休み</h3>
+    <h3>休み（長期休み・振休・学級閉鎖など）</h3>
+    <p class="note">ここに入れた日は祝日と同じ扱いで、その対象の授業が自動で「授業なし」になり、単元も進みません。1日だけのときは終了を空欄にしてください。学級閉鎖は対象の学校と学年を選んでください（学年を「全学年」にすると学校全体、対象を「全校共通」にすると全校が休みになります）。</p>
     <div id="breaksBox"></div>
-    <button id="btnAddBreak">長期休みを追加</button>
+    <button id="btnAddBreak">休みを追加</button>
+    <datalist id="breakNames"><option value="冬休み"></option><option value="夏休み"></option><option value="春休み"></option><option value="振休"></option><option value="学級閉鎖"></option><option value="学年閉鎖"></option><option value="学校閉庁日"></option><option value="臨時休校"></option></datalist>
     <p class="note">校時時刻は開始を入れると終了が自動で45分後になります（終了は手動で直すこともできます）。変更したら右下の「学校Googleへ保存」を押してください。人数は印刷部数（人数＋予備）に使います。</p>
   </section>
 
@@ -474,9 +476,13 @@ function holidayName(dateStr) {
   if (!holidayCache[y]) holidayCache[y] = holidaysOf(y);
   return holidayCache[y][dateStr] || '';
 }
-function breakName(dateStr, schoolId) {
-  const b = core.breaks.find(b => b.start <= dateStr && dateStr <= b.end && (!b.schoolId || b.schoolId === schoolId));
-  return b ? b.name : '';
+/* 休み（長期休み・振休・学級閉鎖など）。祝日と同じ扱い。
+   対象は全校共通／学校／学校×学年。終了が空欄なら開始日1日だけ。 */
+function breakName(dateStr, schoolId, grade) {
+  const b = (core.breaks || []).find(b => b.start && b.start <= dateStr && dateStr <= (b.end || b.start) &&
+    (!b.schoolId || b.schoolId === schoolId) &&
+    (!b.grade || String(b.grade) === String(grade)));
+  return b ? (b.name || '休み') : '';
 }
 
 /* 接続（JSONP読み取り／POST no-cors書き込み＋読み戻し） */
@@ -805,7 +811,7 @@ function slotFor(dateStr, dayIdx, period, raw) {
   let type = ov && ov.type;
   if (!type) {
     if (!schoolId) type = 'none';
-    else if (holidayName(dateStr) || breakName(dateStr, schoolId)) type = 'none';
+    else if (holidayName(dateStr) || breakName(dateStr, schoolId, grade)) type = 'none';
     else type = 'lesson';
   }
   return { key, type, schoolId, grade,
@@ -1061,7 +1067,7 @@ function weekTableHtml(start) {
       const copies = school ? (Number(school.headcounts && school.headcounts[s.grade]) || 0) + (Number(school.spare) || 0) : 0;
       const time = school ? periodTime(school, p) : '';
       const mats = (s.type === 'lesson' || s.type === 'blank') ? slotMaterials(s) : [];
-      const noneLabel = holidayName(ds) || breakName(ds, s.schoolId) || '授業なし';
+      const noneLabel = holidayName(ds) || breakName(ds, s.schoolId, s.grade) || '授業なし';
       html += '<td class="' + (s.type === 'none' ? 'none' : s.type === 'blank' ? 'blank' : '') + (ds === todayStr ? ' today' : '') + '">';
       /* 画面：学校 学年 授業or空白／時間 印刷部数（小さく）／単元番号／教材指定と印刷ボタン／メモ欄（めあてなし） */
       html += '<div class="slot-screen noprint">';
@@ -1246,13 +1252,16 @@ function renderSettings() {
     cache(); renderWeek();
   });
   $('breaksBox').innerHTML = core.breaks.map((b, bi) =>
-    '<div class="grid"><label>名前<input data-break="' + bi + '|name" value="' + esc(b.name) + '" placeholder="冬休み"></label>' +
+    '<div class="grid"><label>名前<input data-break="' + bi + '|name" value="' + esc(b.name) + '" placeholder="振休・学級閉鎖など" list="breakNames"></label>' +
     '<label>開始<input type="date" data-break="' + bi + '|start" value="' + esc(b.start) + '"></label>' +
-    '<label>終了<input type="date" data-break="' + bi + '|end" value="' + esc(b.end) + '"></label>' +
-    '<label>対象<select data-break="' + bi + '|schoolId"><option value="">全校共通</option>' +
+    '<label>終了（1日だけなら空欄）<input type="date" data-break="' + bi + '|end" value="' + esc(b.end) + '"></label>' +
+    '<label>対象の学校<select data-break="' + bi + '|schoolId"><option value="">全校共通</option>' +
     core.schools.map(s => '<option value="' + esc(s.id) + '"' + (b.schoolId === s.id ? ' selected' : '') + '>' + esc(s.name) + '</option>').join('') +
+    '</select></label>' +
+    '<label>対象の学年<select data-break="' + bi + '|grade"><option value="">全学年</option>' +
+    [3,4,5,6].map(g => '<option value="' + g + '"' + (String(b.grade || '') === String(g) ? ' selected' : '') + '>' + g + '年だけ</option>').join('') +
     '</select></label><button data-del-break="' + bi + '">削除</button></div>'
-  ).join('') || '<p class="note">長期休みが未登録です。</p>';
+  ).join('') || '<p class="note">休みが未登録です。</p>';
   const box = $('tab-settings');
   box.querySelectorAll('[data-school-name]').forEach(el => el.onchange = () => { core.schools[el.dataset.schoolName].name = el.value; cache(); });
   box.querySelectorAll('[data-school-spare]').forEach(el => el.onchange = () => { core.schools[el.dataset.schoolSpare].spare = Number(el.value) || 0; cache(); });
@@ -1279,7 +1288,7 @@ function renderSettings() {
   });
   box.querySelectorAll('[data-del-school]').forEach(el => el.onclick = () => { core.schools.splice(Number(el.dataset.delSchool), 1); cache(); renderAll(); });
   box.querySelectorAll('[data-break]').forEach(el => el.onchange = () => {
-    const a = el.dataset.break.split('|'); core.breaks[a[0]][a[1]] = el.value; cache();
+    const a = el.dataset.break.split('|'); core.breaks[a[0]][a[1]] = el.value; cache(); renderWeek();
   });
   box.querySelectorAll('[data-del-break]').forEach(el => el.onclick = () => { core.breaks.splice(Number(el.dataset.delBreak), 1); cache(); renderAll(); });
 }
@@ -1291,7 +1300,7 @@ $('btnAddSchool').onclick = () => {
   cache(); renderSettings();
 };
 $('btnAddBreak').onclick = () => {
-  core.breaks.push({ id: 'b' + Date.now(), name: '', start: '', end: '', schoolId: '' });
+  core.breaks.push({ id: 'b' + Date.now(), name: '', start: '', end: '', schoolId: '', grade: '' });
   cache(); renderSettings();
 };
 
