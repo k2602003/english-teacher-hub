@@ -77,6 +77,7 @@
   .slot-mats { margin-top: 4px; }
   .slot-mats select { max-width: 100%; }
   .plan-unit { border: 1px solid #ddd; border-radius: 8px; padding: 10px; margin: 10px 0; }
+  .plan-overview th, .plan-overview td { text-align: center; white-space: nowrap; padding: 4px 8px; }
   .plan-lesson { border-top: 1px solid #eee; padding: 8px 0; }
   .week-table tr.lunch-row th, .week-table tr.lunch-row td { background: #fff8e1; font-weight: bold; }
   .week-table th .dow { font-size: 1.05em; }
@@ -291,7 +292,8 @@
 
   <section id="tab-plan" class="noprint" hidden>
     <h2>年間計画・単元計画</h2>
-    <p class="note">共通データです。編集・保存は管理者だけです。学年ごとにUnit数と基本の単元時数を指定でき、単元ごとの時数も変えられます。設定がない学年は基本（3・4年：Unit9まで・各4時間／5・6年：Unit8まで・各8時間）で入力します。各時間に教材を付けると、週計画の該当する授業枠（同じ学年・Unit）にも教材が出て、そこから印刷できます。変更後は右下の「学校Googleへ保存」を押してください。</p>
+    <p class="note">単元計画（各時間のめあて・時数）は、子供サイトと同じスプレッドシート【年間】外国語単元計画5・6年から読み取ります。スプレッドシート上で変更したら、「学校Googleから読み込む」か下のボタンで読み直すとサイトにも反映されます（5・6年。3・4年は同じ形式のシートがあれば読み取ります）。共通データのため、サイト側で直した内容の保存は管理者だけです。各時間に付けた教材は、読み直しても残ります。変更後は右下の「学校Googleへ保存」を押してください。</p>
+    <div class="grid"><button id="btnReloadPlan">スプレッドシートから単元計画を読み直す</button><span class="small" id="planSyncStatus"></span></div>
     <h3>学年ごとの設定（Unit数・基本の単元時数）</h3>
     <div id="planConfigBox"></div>
     <h3>年間計画（全学年）</h3>
@@ -560,8 +562,10 @@ $('btnLoad').onclick = async () => {
     try { const w = await jsonp('whoami'); if (w.ok) isAdmin = !!w.isAdmin; } catch(e) {}
     savedSnapshot = coreSnapshot();
     const filled = ensurePlanDefaults();
+    const planChanged = await loadAnnualPlanFromSheet();
+    if (planChanged && !isAdmin) savedSnapshot = coreSnapshot();
     renderAll();
-    setDirty(!!filled);
+    setDirty(!!filled || (planChanged && isAdmin));
     log('読み込みました。' + (d.value ? '' : '（学校Google側にまだデータがないため、この端末の内容を表示しています）'));
   } catch(e) { log('読み込み失敗: ' + e.message); }
 };
@@ -1387,6 +1391,58 @@ function planUnits(grade) {
   const g = planData().grades[String(grade)];
   return (g && Array.isArray(g.units)) ? g.units : [];
 }
+/* 単元計画は子供サイトと同じスプレッドシートから読み取る（学校Google側が読んで返す）。
+   シート上で変更したら、読み込み直しでサイトにも反映される。付けた教材は残す。 */
+function mergeAnnualPlan(plan) {
+  if (!plan || typeof plan !== 'object') return false;
+  let changed = false;
+  const data = planData();
+  Object.keys(plan).forEach(grade => {
+    const sheetUnits = plan[grade];
+    if (!sheetUnits || typeof sheetUnits !== 'object') return;
+    const names = Object.keys(sheetUnits)
+      .filter(n => Array.isArray(sheetUnits[n]) && sheetUnits[n].length)
+      .sort((a, b) => (parseUnitLabel(a) || {}).unit - (parseUnitLabel(b) || {}).unit);
+    if (!names.length) return;
+    const g = data.grades[String(grade)] = data.grades[String(grade)] || {};
+    const before = JSON.stringify(g.units || []);
+    const existing = {};
+    (g.units || []).forEach(u => { existing[String(u.name || '').replace(/\s/g, '')] = u; });
+    g.units = names.map(name => {
+      const clean = String(name).replace(/\s/g, '');
+      const old = existing[clean] || {};
+      return { id: old.id || ('u' + Date.now() + Math.floor(Math.random() * 100000)),
+        name: clean,
+        lessons: sheetUnits[name].map((goal, i) => ({
+          goal: String(goal || ''),
+          materials: (old.lessons && old.lessons[i] && Array.isArray(old.lessons[i].materials))
+            ? old.lessons[i].materials : [] })) };
+    });
+    g.config = g.config || {};
+    g.config.unitCount = g.units.length;
+    if (JSON.stringify(g.units) !== before) changed = true;
+  });
+  return changed;
+}
+async function loadAnnualPlanFromSheet() {
+  const status = $('planSyncStatus');
+  try {
+    const d = await jsonp('getAnnualPlan');
+    if (!d.ok) {
+      if (status) status.textContent = 'スプレッドシートの単元計画を読めませんでした（新しいCode.gsの再デプロイが必要な場合があります）。';
+      return false;
+    }
+    const changed = mergeAnnualPlan(d.value);
+    const grades = Object.keys(d.value || {}).filter(g => d.value[g] && Object.keys(d.value[g]).length);
+    if (status) status.textContent = grades.length
+      ? 'スプレッドシートから' + grades.map(g => g + '年').join('・') + 'の単元計画を読み取りました。'
+      : 'スプレッドシートに単元計画が見つかりませんでした。';
+    return changed;
+  } catch(e) {
+    if (status) status.textContent = 'スプレッドシートの単元計画を読めませんでした：' + e.message;
+    return false;
+  }
+}
 function planMaterialsFor(grade, unitLabel) {
   const parsed = parseUnitLabel(unitLabel);
   if (!parsed || !parsed.lesson) return [];
@@ -2067,17 +2123,27 @@ function renderPlanConfig() {
 function renderPlanOverview() {
   const box = $('planOverviewBox');
   if (!box) return;
-  box.innerHTML = '<table><tr><th>学年</th><th>年間計画（Unit・時数）</th><th>合計</th></tr>' +
-    [3,4,5,6].map(grade => {
-      const units = planUnits(grade);
-      const total = units.reduce((a, u) => a + (u.lessons || []).length, 0);
-      const annual = Number(core.annualHours[String(grade)]) || '';
-      const cfg = planGradeConfig(grade);
-      return '<tr><td>' + grade + '年</td><td>' +
-        (units.length ? units.map(u => esc(u.name) + '（' + (u.lessons || []).length + '時間）').join('／')
-          : '未登録（基本はUnit' + cfg.unitCount + 'まで・各' + cfg.lessonsPerUnit + '時間）') +
-        '</td><td>全' + total + '時間' + (annual ? '／年間' + annual + '時間' : '') + '</td></tr>';
-    }).join('') + '</table>';
+  /* 学年ごとに2段（1段目：Unit、2段目：時数）の表 */
+  const rows = [3,4,5,6].map(grade => {
+    const registered = planUnits(grade);
+    const units = registered.length
+      ? registered.map(u => ({ name: u.name, lessons: (u.lessons || []).length }))
+      : planUnitList(grade);
+    return { grade, units, basic: !registered.length,
+             total: units.reduce((a, u) => a + u.lessons, 0),
+             annual: Number(core.annualHours[String(grade)]) || '' };
+  });
+  const maxUnits = Math.max(...rows.map(r => r.units.length), 1);
+  box.innerHTML = '<div style="overflow-x:auto"><table class="plan-overview">' +
+    '<tr><th>学年</th>' + Array.from({ length: maxUnits }, (_, i) => '<th>' + (i + 1) + '</th>').join('') + '<th>合計</th></tr>' +
+    rows.map(r => {
+      const cells = Array.from({ length: maxUnits }, (_, i) => r.units[i] || null);
+      return '<tr><td rowspan="2"><strong>' + r.grade + '年</strong>' +
+        (r.basic ? '<div class="small">基本</div>' : '') + '</td>' +
+        cells.map(u => '<td>' + (u ? esc(u.name) : '') + '</td>').join('') +
+        '<td rowspan="2">全' + r.total + '時間' + (r.annual ? '<div class="small">年間' + r.annual + '時間</div>' : '') + '</td></tr>' +
+        '<tr>' + cells.map(u => '<td>' + (u ? u.lessons + '時間' : '') + '</td>').join('') + '</tr>';
+    }).join('') + '</table></div>';
 }
 function candoHtml(data, depth) {
   if (data == null || data === '') return '';
@@ -2287,6 +2353,12 @@ function renderPlan() {
     log('リンク教材を登録しました。右下の「学校Googleへ保存」も押してください。');
   };
   $('planGrade').onchange = e => { planGrade = e.target.value; $('newUnitLessons').value = planGradeConfig(planGrade).lessonsPerUnit; renderPlan(); };
+  $('btnReloadPlan').onclick = async () => {
+    const changed = await loadAnnualPlanFromSheet();
+    if (changed && !isAdmin) savedSnapshot = coreSnapshot();
+    renderAll();
+    if (changed && isAdmin) setDirty(true);
+  };
   $('btnAddUnit').onclick = () => {
     if (!isAdmin) { log('単元計画の編集は管理者だけです。接続・ログイン確認で管理者かどうか確認してください。'); return; }
     const name = $('newUnitName').value.trim() || ('Unit' + (planUnits(planGrade).length + 1));

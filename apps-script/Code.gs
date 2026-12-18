@@ -169,6 +169,8 @@ function doGet(e) {
         var all = {};
         COMMON_KEYS.forEach(function (k) { all[k] = readCommon_(k); });
         result = { ok: true, action: action, value: all };
+      } else if (action === 'getAnnualPlan') {
+        result = { ok: true, action: action, value: annualPlan_() };
       } else if (action === 'getUploadStatus') {
         var raw = PropertiesService.getScriptProperties().getProperty(uploadStatusKey_(email, params.id));
         result = { ok: true, action: action, value: raw ? JSON.parse(raw) : null };
@@ -380,4 +382,36 @@ function canReadMaterial_(email, file) {
   var meta = materialMeta_(file);
   if (meta.scope === 'common') return true;
   return String(meta.owner || '').toLowerCase() === email.toLowerCase();
+}
+
+/** 単元計画：子供サイトと同じスプレッドシート【年間】外国語単元計画5・6年を読む。
+ *  シート上で変更したら、サイトで読み直すと反映される。
+ *  3・4年も同じ形式（1行目に学年とUnit名、その下に各時間のめあて）のシートがあれば読み取る。 */
+var ANNUAL_PLAN_ID = '1e-jv5eU4RU2vBPpPoyZ0d-6cWQQaVuyPf63PuSMv2BQ';
+function annualPlan_() {
+  var ss = SpreadsheetApp.openById(ANNUAL_PLAN_ID);
+  var plan = {};
+  ss.getSheets().forEach(function (sheet) {
+    var values = sheet.getDataRange().getValues();
+    if (!values.length) return;
+    var title = String(values[0][0] || '').normalize('NFKC');
+    var m = /([3-6])\s*年/.exec(title);
+    var grade = m ? m[1] : '';
+    if (!grade) {
+      for (var g = 3; g <= 6; g++) if (title.indexOf(String(g)) >= 0) { grade = String(g); break; }
+    }
+    if (!grade) return;
+    plan[grade] = plan[grade] || {};
+    for (var c = 1; c < values[0].length; c++) {
+      var unit = String(values[0][c] || '').normalize('NFKC').replace(/\s/g, '').replace(/^U(\d)/, 'Unit$1');
+      if (!/^Unit\d+$/.test(unit)) continue;
+      var lessons = [];
+      for (var r = 1; r <= 8 && r < values.length; r++) {
+        var ja = String(values[r][c] || '').replace(/\s+/g, '');
+        if (ja) lessons.push(ja);
+      }
+      if (lessons.length) plan[grade][unit] = lessons;
+    }
+  });
+  return plan;
 }
