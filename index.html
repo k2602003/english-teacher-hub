@@ -886,12 +886,18 @@ function classUnitSchedule(schoolId, grade) {
           }
         }
         prevLessonDate = ds;
-        /* 基本の時間割どおりの枠か（週案で学校・学年・授業／空白を変えた枠は「違う」とする） */
+        /* 基本の時間割どおりの枠か。週案で変えても値が基本と同じに戻っていれば「違う」としない。
+           休み・祝日に授業にしている枠（例外）は基本と違うものとして色を変える。 */
         const key = (dayIdx + 1) + '-' + p;
         const base = core.base[key] || null;
         const ov = (core.overrides[ds] || {})[key];
-        const isBase = !!(base && base.schoolId === schoolId && String(base.grade) === String(grade)) &&
-          !(ov && ('schoolId' in ov || 'grade' in ov || ov.type));
+        const baseMatches = !!(base && base.schoolId === schoolId && String(base.grade) === String(grade));
+        const ovDiffers = !!(ov && (
+          (('schoolId' in ov) && ov.schoolId !== (base && base.schoolId)) ||
+          (('grade' in ov) && String(ov.grade) !== String(base && base.grade)) ||
+          (ov.type && ov.type !== 'lesson') ||
+          (ov.type === 'lesson' && (holidayName(ds) || breakName(ds, schoolId, grade)))));
+        const isBase = baseMatches && !ovDiffers;
         byUnit[unitIdx].push({ date: ds, period: p, lessonIdx, isBase });
         labelBySlot[ds + '|' + p] = units[unitIdx].name + 'ー' + numToCircled(lessonIdx);
       }
@@ -1088,6 +1094,10 @@ function weekTableHtml(start) {
       if (s.type === 'none') {
         html += '<div class="small slot-sub">' + esc(noneLabel) + '</div>';
       } else if (school) {
+        const offName = holidayName(ds) || breakName(ds, s.schoolId, s.grade);
+        if (offName)
+          html += '<div class="small slot-sub">⚠ ' + esc(offName) + 'ですが' +
+            (s.type === 'blank' ? '空白' : '授業') + 'になっています</div>';
         html += '<div class="small slot-sub">' + (time ? esc(time) + '　' : '') +
           (copies ? '印刷 ' + copies + '部' : '印刷部数未設定') + '</div>';
         if (s.type === 'lesson')
@@ -1255,8 +1265,15 @@ function renderSettings() {
     else delete core.lunch[el.dataset.lunchDay];
     cache(); renderWeek();
   });
-  $('breaksBox').innerHTML = core.breaks.map((b, bi) =>
-    '<div class="grid"><label>名前<input data-break="' + bi + '|name" value="' + esc(b.name) + '" placeholder="振休・学級閉鎖など" list="breakNames"></label>' +
+  $('breaksBox').innerHTML = core.breaks.map((b, bi) => {
+    const warns = [];
+    if (!b.start && (b.name || b.end || b.schoolId || b.grade))
+      warns.push('⚠ 開始日が入っていないため、この休みは効いていません');
+    if (b.start && b.end && b.end < b.start)
+      warns.push('⚠ 終了が開始より前のため、この休みは効いていません');
+    if (!b.schoolId && b.grade)
+      warns.push('⚠ 学校が「全校共通」のため、全校の' + esc(b.grade) + '年が休みになります。学級閉鎖なら学校も選んでください');
+    return '<div class="grid"><label>名前<input data-break="' + bi + '|name" value="' + esc(b.name) + '" placeholder="振休・学級閉鎖など" list="breakNames"></label>' +
     '<label>開始<input type="date" data-break="' + bi + '|start" value="' + esc(b.start) + '"></label>' +
     '<label>終了（1日だけなら空欄）<input type="date" data-break="' + bi + '|end" value="' + esc(b.end) + '"></label>' +
     '<label>対象の学校<select data-break="' + bi + '|schoolId"><option value="">全校共通</option>' +
@@ -1264,8 +1281,9 @@ function renderSettings() {
     '</select></label>' +
     '<label>対象の学年<select data-break="' + bi + '|grade"><option value="">全学年</option>' +
     [3,4,5,6].map(g => '<option value="' + g + '"' + (String(b.grade || '') === String(g) ? ' selected' : '') + '>' + g + '年だけ</option>').join('') +
-    '</select></label><button data-del-break="' + bi + '">削除</button></div>'
-  ).join('') || '<p class="note">休みが未登録です。</p>';
+    '</select></label><button data-del-break="' + bi + '">削除</button>' +
+    warns.map(w => '<div class="small">' + w + '</div>').join('') + '</div>';
+  }).join('') || '<p class="note">休みが未登録です。</p>';
   const box = $('tab-settings');
   box.querySelectorAll('[data-school-name]').forEach(el => el.onchange = () => { core.schools[el.dataset.schoolName].name = el.value; cache(); });
   box.querySelectorAll('[data-school-spare]').forEach(el => el.onchange = () => { core.schools[el.dataset.schoolSpare].spare = Number(el.value) || 0; cache(); });
@@ -1292,7 +1310,7 @@ function renderSettings() {
   });
   box.querySelectorAll('[data-del-school]').forEach(el => el.onclick = () => { core.schools.splice(Number(el.dataset.delSchool), 1); cache(); renderAll(); });
   box.querySelectorAll('[data-break]').forEach(el => el.onchange = () => {
-    const a = el.dataset.break.split('|'); core.breaks[a[0]][a[1]] = el.value; cache(); renderWeek();
+    const a = el.dataset.break.split('|'); core.breaks[a[0]][a[1]] = el.value; cache(); renderWeek(); renderSettings();
   });
   box.querySelectorAll('[data-del-break]').forEach(el => el.onclick = () => { core.breaks.splice(Number(el.dataset.delBreak), 1); cache(); renderAll(); });
 }
