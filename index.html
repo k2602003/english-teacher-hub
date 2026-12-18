@@ -25,6 +25,14 @@
   .small { font-size: 0.85em; color: #555; }
   .slot-title { font-weight: bold; }
   .unit { width: 100%; margin-top: 4px; }
+  .unit-pick { width: 100%; margin-top: 4px; text-align: left; font-weight: bold; }
+  .unit-picker { position: fixed; z-index: 60; display: flex; background: #fff; border: 1px solid #999;
+    border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,.25); padding: 6px; gap: 6px; }
+  .unit-picker .up-col { display: flex; flex-direction: column; gap: 2px; max-height: 300px; overflow-y: auto; }
+  .unit-picker button { text-align: left; white-space: nowrap; padding: 5px 10px; }
+  .unit-picker button.up-unit.active { background: #1f6feb; color: #fff; }
+  .unit-picker .up-lessons button { text-align: center; font-size: 1.05em; }
+  .unit-picker .up-note { font-size: .78em; color: #555; padding: 2px 4px; max-width: 150px; }
   pre { background: #111; color: #eee; padding: 12px; border-radius: 8px; overflow-x: auto; white-space: pre-wrap; }
   .grid { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
   .grid label { display: flex; flex-direction: column; gap: 2px; font-size: 0.88em; }
@@ -874,7 +882,7 @@ function classUnitSchedule(schoolId, grade) {
     const firstDate = configured.map(x => x.date).sort()[0];
     let unitIdx = configured.slice().sort((a, b) => a.date < b.date ? -1 : 1)[0].i;
     let lessonIdx = 0;
-    let prevLessonDate = '';
+    const triggeredStarts = new Set();
     const start = parseDateStr(firstDate);
     const yearEnd = parseDateStr((listYear() + 1) + '-03-31');
     const end = (start <= yearEnd) ? yearEnd : addDays(start, 400);
@@ -885,7 +893,8 @@ function classUnitSchedule(schoolId, grade) {
       for (let p = 1; p <= 6; p++) {
         const s = slotFor(ds, dayIdx, p, true);
         if (s.type !== 'lesson' || s.schoolId !== schoolId || String(s.grade) !== String(grade)) continue;
-        const due = configured.filter(x => x.date <= ds && x.date > prevLessonDate);
+        const due = configured.filter(x => x.date <= ds && !triggeredStarts.has(x.i));
+        due.forEach(x => triggeredStarts.add(x.i));
         if (due.length) {
           unitIdx = due.sort((a, b) => a.date === b.date ? a.i - b.i : (a.date < b.date ? -1 : 1))[due.length - 1].i;
           lessonIdx = 1;
@@ -895,7 +904,6 @@ function classUnitSchedule(schoolId, grade) {
             unitIdx++; lessonIdx = 1;
           }
         }
-        prevLessonDate = ds;
         /* 基本の時間割どおりの枠か。週案で変えても値が基本と同じに戻っていれば「違う」としない。
            休み・祝日に授業にしている枠（例外）は基本と違うものとして色を変える。 */
         const key = (dayIdx + 1) + '-' + p;
@@ -1111,7 +1119,9 @@ function weekTableHtml(start) {
         html += '<div class="small slot-sub">' + (time ? esc(time) + '　' : '') +
           (copies ? '印刷 ' + copies + '部' : '印刷部数未設定') + '</div>';
         if (s.type === 'lesson')
-          html += '<input class="unit" data-unit="' + ds + '|' + s.key + '" value="' + esc(s.unit) + '" placeholder="Unit1ー①">';
+          html += '<button type="button" class="unit-pick" data-unit-pick="' + ds + '|' + s.key + '|' +
+            esc(s.schoolId) + '|' + esc(s.grade) + '" title="Unitと時間を選びます。選んだ場所から後ろの同じクラスに自動で続きます">' +
+            esc(s.unit || 'Unitを選ぶ') + ' ▾</button>';
         if (mats.length) {
           html += '<div class="slot-mats">' + mats.map(m =>
             '<span class="mat-chip">' + esc(m.title) +
@@ -1160,6 +1170,108 @@ function weekTableHtml(start) {
   }).join('') + '</tr>';
   return html;
 }
+
+/* Unitの2段階選択（Unit→①②…）。選んだ場所から後ろの同じクラスへ自動で続く */
+function closeUnitPicker() {
+  const el = document.getElementById('unitPicker');
+  if (el) el.remove();
+  document.removeEventListener('mousedown', unitPickerOutside, true);
+}
+function unitPickerOutside(e) {
+  const el = document.getElementById('unitPicker');
+  if (el && !el.contains(e.target)) closeUnitPicker();
+}
+function openUnitPicker(btn) {
+  closeUnitPicker();
+  const a = btn.dataset.unitPick.split('|');
+  const ds = a[0], key = a[1], schoolId = a[2], grade = a[3];
+  const period = Number(key.split('-')[1]);
+  const units = planUnitList(Number(grade), schoolId);
+  const pop = document.createElement('div');
+  pop.id = 'unitPicker';
+  pop.className = 'unit-picker';
+  pop.innerHTML = '<div class="up-col">' +
+    units.map((u, i) => '<button type="button" class="up-unit" data-up-unit="' + i + '">' + esc(u.name) + ' ▸</button>').join('') +
+    '<button type="button" data-up-auto="1">自動に戻す</button></div>' +
+    '<div class="up-col up-lessons"><div class="up-note">Unitにカーソルを置くと時間が選べます</div></div>';
+  document.body.appendChild(pop);
+  const rect = btn.getBoundingClientRect();
+  pop.style.left = Math.max(4, Math.min(rect.left, window.innerWidth - 280)) + 'px';
+  pop.style.top = (rect.bottom + 320 > window.innerHeight ? Math.max(4, rect.top - 320) : rect.bottom + 2) + 'px';
+  document.addEventListener('mousedown', unitPickerOutside, true);
+  const lessonsCol = pop.querySelector('.up-lessons');
+  const showLessons = (i) => {
+    pop.querySelectorAll('.up-unit').forEach((el, j) => el.classList.toggle('active', j === i));
+    const u = units[i];
+    lessonsCol.innerHTML = Array.from({ length: u.lessons }, (_, n) =>
+      '<button type="button" data-up-lesson="' + (n + 1) + '">' + esc(u.name) + 'ー' + numToCircled(n + 1) + '</button>').join('');
+    lessonsCol.querySelectorAll('[data-up-lesson]').forEach(el => el.onclick = () => {
+      closeUnitPicker();
+      applyUnitPick(ds, period, schoolId, grade, u.name, Number(el.dataset.upLesson));
+    });
+  };
+  pop.querySelectorAll('.up-unit').forEach(el => {
+    el.onmouseenter = () => showLessons(Number(el.dataset.upUnit));
+    el.onclick = () => showLessons(Number(el.dataset.upUnit));
+  });
+  pop.querySelector('[data-up-auto]').onclick = () => {
+    closeUnitPicker();
+    setOverride(ds, key, { unit: '' });
+    renderWeek();
+  };
+}
+function sameClassLessonSlots(schoolId, grade, fromDs, toDs) {
+  const out = [];
+  for (let d = parseDateStr(fromDs); fmtDate(d) <= toDs; d = addDays(d, 1)) {
+    const dayIdx = (d.getDay() + 6) % 7;
+    if (dayIdx > 4) continue;
+    const ds = fmtDate(d);
+    for (let p = 1; p <= 6; p++) {
+      const s = slotFor(ds, dayIdx, p, true);
+      if (s.type === 'lesson' && s.schoolId === schoolId && String(s.grade) === String(grade))
+        out.push({ date: ds, period: p, key: (dayIdx + 1) + '-' + p });
+    }
+  }
+  return out;
+}
+function applyUnitPick(ds, period, schoolId, grade, unitName, lessonIdx) {
+  const units = planUnitList(Number(grade), schoolId);
+  const unit = units.find(u => u.name === unitName) || { name: unitName, lessons: 8 };
+  const yearStart = listYear() + '-04-01';
+  const yearEnd = (listYear() + 1) + '-03-31';
+  const slots = sameClassLessonSlots(schoolId, grade, yearStart, yearEnd);
+  const pos = slots.findIndex(x => x.date === ds && x.period === period);
+  core.unitStarts = core.unitStarts || {};
+  core.unitStarts[schoolId] = core.unitStarts[schoolId] || {};
+  const starts = core.unitStarts[schoolId][String(grade)] = core.unitStarts[schoolId][String(grade)] || {};
+  /* 選んだ場所から後ろの手入力Unitは消して、自動の続きにそろえる */
+  slots.slice(Math.max(0, pos)).forEach(x => {
+    const ov = core.overrides[x.date] && core.overrides[x.date][x.key];
+    if (ov && ov.unit) setOverride(x.date, x.key, { unit: '' });
+  });
+  const anchorPos = pos - (lessonIdx - 1);
+  if (pos >= 0 && anchorPos >= 0) {
+    /* ①の日を開始日として登録すると、後ろは単元開始の仕組みで自動で続く */
+    const anchorDate = slots[anchorPos].date;
+    Object.keys(starts).forEach(name => { if (name !== unitName && starts[name] >= anchorDate) delete starts[name]; });
+    starts[unitName] = anchorDate;
+  } else {
+    /* 年度の初めなど、前に枠が足りない場合はこのUnitの残りを直接入れて次Unitを開始登録 */
+    Object.keys(starts).forEach(name => { if (starts[name] >= ds) delete starts[name]; });
+    let n = lessonIdx;
+    for (let i = Math.max(0, pos); i < slots.length; i++) {
+      if (n > unit.lessons) {
+        const next = units[units.indexOf(unit) + 1];
+        if (next) starts[next.name] = slots[i].date;
+        break;
+      }
+      setOverride(slots[i].date, slots[i].key, { unit: unitName + 'ー' + numToCircled(n) });
+      n++;
+    }
+  }
+  cache();
+  renderWeek();
+}
 function renderWeek() {
   autoLabelCache = {};
   renderUnitStarts();
@@ -1177,7 +1289,7 @@ function renderWeek() {
     cache();
   });
   $('weekTable').querySelectorAll('[data-event]').forEach(el => el.onchange = () => { core.events[el.dataset.event] = el.value; cache(); });
-  $('weekTable').querySelectorAll('[data-unit]').forEach(el => el.onchange = () => { const a = el.dataset.unit.split('|'); setOverride(a[0], a[1], { unit: el.value }); });
+  $('weekTable').querySelectorAll('[data-unit-pick]').forEach(el => el.onclick = () => openUnitPicker(el));
   $('weekTable').querySelectorAll('[data-memo]').forEach(el => el.onchange = () => { const a = el.dataset.memo.split('|'); setOverride(a[0], a[1], { memo: el.value }); });
   $('weekTable').querySelectorAll('[data-type]').forEach(el => el.onchange = () => {
     const a = el.dataset.type.split('|');
