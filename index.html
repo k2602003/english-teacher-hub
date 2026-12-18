@@ -52,6 +52,12 @@
   .mat-chip { display: inline-block; background: #eef4ff; border: 1px solid #b9d2f5; border-radius: 999px; padding: 2px 8px; margin: 2px 2px 2px 0; font-size: 0.85em; }
   .mat-chip button { padding: 0 4px; margin: 0; border: none; background: none; cursor: pointer; }
   .mat-card { border: 1px solid #ddd; border-radius: 8px; padding: 10px; margin: 8px 0; }
+  .mat-edit { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-bottom: 4px; }
+  .mat-edit label { display: flex; flex-direction: column; gap: 2px; font-size: 0.88em; }
+  .mat-edit .mat-title { flex: 1 1 260px; }
+  .mat-edit .mat-title input { width: 100%; font-weight: bold; }
+  .grade-checks { display: inline-flex; flex-wrap: wrap; gap: 2px 10px; align-items: center; padding: 5px 2px; }
+  .grade-checks label { display: inline-flex; flex-direction: row; gap: 3px; align-items: center; font-size: 0.95em; }
   .slot-mats { margin-top: 4px; }
   .slot-mats select { max-width: 100%; }
   .plan-unit { border: 1px solid #ddd; border-radius: 8px; padding: 10px; margin: 10px 0; }
@@ -181,7 +187,7 @@
 
   <section id="tab-materials" class="noprint" hidden>
     <h2>教材（PDF・Word・Googleドキュメントなど）</h2>
-    <p class="note">ファイルは学校Google側（Driveの「教員用サイト教材」フォルダ）に保存され、GitHubには入りません。テスト・解答は「自分だけ」にしてください。Word・Excel・PowerPoint・Googleドキュメント／スプレッドシート／スライドは、可能なものはPDFに変換して保存します（変換できないものは原本のまま保存し、その旨を表示します）。1ファイル10MBまでです。ファイルを入れると、ファイル名と本文（読める範囲）からカテゴリーと学年を自動判別してあらかじめ入れます（判別はこの端末の中だけで行い、外部へは送りません。登録前に手で直せます。Unit／授業は自動では付けません）。登録後は右下の「学校Googleへ保存」も押してください。</p>
+    <p class="note">ファイルは学校Google側（Driveの「教員用サイト教材」フォルダ）に保存され、GitHubには入りません。テスト・解答は「自分だけ」にしてください。Word・Excel・PowerPoint・Googleドキュメント／スプレッドシート／スライドは、可能なものはPDFに変換して保存します（変換できないものは原本のまま保存し、その旨を表示します）。1ファイル10MBまでです。ファイルを入れると、ファイル名と本文（読める範囲）からカテゴリーと学年を自動判別してあらかじめ入れます（判別はこの端末の中だけで行い、外部へは送りません。登録前に手で直せます。Unit／授業は自動では付けません）。登録後と、一覧で名前・カテゴリー・学年を直した後は、右下の「学校Googleへ保存」も押してください。</p>
     <div class="dropzone" id="dropZone">ここに教材ファイルをドラッグ＆ドロップ<br><span class="small">または</span><br><input type="file" id="matFileInput" multiple class="nodirty"></div>
     <div id="pendingBox"></div>
     <h3>リンクで登録</h3>
@@ -189,7 +195,7 @@
       <label>タイトル<input id="linkTitle" class="nodirty"></label>
       <label>URL<input id="linkUrl" class="nodirty" placeholder="https://…（GoogleドキュメントのURLも可）"></label>
       <label>カテゴリー<select id="linkCategory" class="nodirty"></select></label>
-      <label>学年<select id="linkGrade" class="nodirty"><option value="">全学年</option><option value="3">3年</option><option value="4">4年</option><option value="5">5年</option><option value="6">6年</option></select></label>
+      <label>学年（複数可・未選択は全学年）<span class="grade-checks" id="linkGrades"><label><input type="checkbox" class="nodirty" data-link-grade="3">3年</label><label><input type="checkbox" class="nodirty" data-link-grade="4">4年</label><label><input type="checkbox" class="nodirty" data-link-grade="5">5年</label><label><input type="checkbox" class="nodirty" data-link-grade="6">6年</label></span></label>
       <label>Unit／授業<input id="linkUnit" class="nodirty" placeholder="Unit1ー① など"></label>
       <label>公開範囲<select id="linkScope" class="nodirty"><option value="own">自分だけ</option><option value="common">共通（管理者のみ）</option></select></label>
       <button id="btnAddLink">リンクを登録</button>
@@ -200,6 +206,7 @@
     <div class="grid"><label>新しいカテゴリー<input id="newCategory" class="nodirty" placeholder="例：掲示物"></label><button id="btnAddCategory">カテゴリーを追加</button></div>
     <p class="small" id="categoryList"></p>
     <h3>教材一覧</h3>
+    <p class="note">名前・カテゴリー・学年は一覧で直接直せます。学年は複数選べます（例：3・4年。どれも選ばないと全学年です）。共通教材は管理者だけ直せます。直した後は右下の「学校Googleへ保存」を押してください。</p>
     <div class="grid">
       <label>ワード検索<input id="matSearch" class="nodirty" placeholder="タイトル・Unitなど"></label>
       <label>カテゴリー<select id="matFilterCategory" class="nodirty"></select></label>
@@ -711,7 +718,7 @@ function renderWeek() {
         }
         html += '<div class="slot-mats noprint"><select class="nodirty" data-mat-pick="' + ds + '|' + s.key + '">' +
           '<option value="">教材を指定…</option>' +
-          allMaterials().map(m => '<option value="' + esc(m.id) + '">' + esc(m.title) + (m.category ? '（' + esc(m.category) + '）' : '') + '</option>').join('') +
+          allMaterials().map(m => '<option value="' + esc(m.id) + '">' + esc(m.title) + '（' + esc(m.category || '') + '・' + esc(materialGradeLabel(m)) + '）</option>').join('') +
           '</select></div>';
       }
       html += '<div class="noprint"><select data-slot-school="' + ds + '|' + s.key + '" aria-label="この週だけ学校を変更">' +
@@ -996,25 +1003,59 @@ function slotMaterials(slot) {
   const seen = new Set(manual.map(m => m.id));
   return manual.concat(fromPlan.filter(m => !seen.has(m.id)));
 }
+/* 学年は複数持てる（grades: ['3','4'] など）。未選択＝全学年。
+   旧データの grade（'5' など1つだけ）も読めるようにする。 */
+function normalizeGrades(input) {
+  const raw = Array.isArray(input) ? input.join(',') : String(input == null ? '' : input);
+  return [...new Set((raw.match(/[3-6]/g) || []))].sort();
+}
+function materialGrades(m) {
+  if (m && Array.isArray(m.grades)) return normalizeGrades(m.grades);
+  return normalizeGrades(m && m.grade);
+}
+function materialGradeLabel(m) {
+  const gs = materialGrades(m);
+  return gs.length ? gs.join('・') + '年' : '全学年';
+}
+function setMaterialGrades(m, grades) {
+  m.grades = normalizeGrades(grades);
+  m.grade = m.grades.join(',');
+  return m;
+}
+function findMaterialRecord(id) {
+  const own = (core.materials || []).find(m => m.id === id);
+  if (own) return { m: own, scope: 'own' };
+  const common = (commonData && Array.isArray(commonData.materialsCommon) ? commonData.materialsCommon : [])
+    .find(m => m.id === id);
+  if (common) return { m: common, scope: 'common' };
+  return null;
+}
+function gradeChecksHtml(attrName, attrValue, grades, extraClass) {
+  const gs = normalizeGrades(grades);
+  return '<span class="grade-checks">' + [3,4,5,6].map(g =>
+    '<label><input type="checkbox" class="' + (extraClass || '') + '" ' + attrName + '="' + esc(attrValue) +
+    '" data-grade-val="' + g + '"' + (gs.includes(String(g)) ? ' checked' : '') + '>' + g + '年</label>').join('') + '</span>';
+}
 function filterMaterials(list, f) {
   return list.filter(m => {
     if (f.category && m.category !== f.category) return false;
-    if (f.grade && String(m.grade || '') !== String(f.grade)) return false;
+    if (f.grade) {
+      const gs = materialGrades(m);
+      if (gs.length && !gs.includes(String(f.grade))) return false;
+    }
     if (f.unit && String(m.unit || '') !== String(f.unit)) return false;
     if (f.q) {
-      const hay = [m.title, m.category, m.unit, m.fileName].join(' ').toLowerCase();
+      const hay = [m.title, m.category, materialGradeLabel(m), m.unit, m.fileName].join(' ').toLowerCase();
       if (!hay.includes(f.q.toLowerCase())) return false;
     }
     return true;
   });
 }
 function categoryOptions(selected, allLabel) {
+  const cats = core.materialCategories.slice();
+  if (selected && !cats.includes(selected)) cats.push(selected);
   return (allLabel ? '<option value="">' + allLabel + '</option>' : '') +
-    core.materialCategories.map(c => '<option value="' + esc(c) + '"' + (selected === c ? ' selected' : '') + '>' + esc(c) + '</option>').join('');
-}
-function gradeOptions(selected) {
-  return '<option value="">全学年</option>' + [3,4,5,6].map(g =>
-    '<option value="' + g + '"' + (String(selected) === String(g) ? ' selected' : '') + '>' + g + '年</option>').join('');
+    cats.map(c => '<option value="' + esc(c) + '"' + (selected === c ? ' selected' : '') + '>' + esc(c) + '</option>').join('');
 }
 /* 教材の自動判別（この端末の中だけで行い、外部へは送らない） */
 function normalizeForClassify(s) {
@@ -1223,18 +1264,53 @@ function renderMaterials() {
   if (document.activeElement !== $('matSearch')) $('matSearch').value = matFilter.q;
   renderPending();
   const list = filterMaterials(allMaterials(), matFilter);
-  box.innerHTML = list.length ? list.map(m =>
-    '<div class="mat-card"><strong>' + esc(m.title) + '</strong> ' +
-    '<span class="small">' + esc(m.category || '') + (m.grade ? '・' + esc(m.grade) + '年' : '・全学年') +
-    (m.unit ? '・' + esc(m.unit) : '') + '・' + (m.scope === 'common' ? '共通' : '自分だけ') +
-    (m.kind === 'link' ? '・リンク' : '・ファイル') +
-    (m.pdfFileId ? '・PDF変換済み' : '') + (m.convertNote ? '・' + esc(m.convertNote) : '') + '</span><br>' +
-    '<button data-mat-open="' + esc(m.id) + '">開く／印刷</button>' +
-    ((m.scope === 'own' || isAdmin) ? '<button data-mat-del="' + esc(m.id) + '">削除</button>' : '') +
-    '</div>').join('')
+  box.innerHTML = list.length ? list.map(m => {
+    const editable = m.scope === 'own' || isAdmin;
+    const meta = '<span class="small">' +
+      (editable ? '' : esc(m.category || '') + '・' + esc(materialGradeLabel(m)) + '・') +
+      (m.unit ? esc(m.unit) + '・' : '') + (m.scope === 'common' ? '共通' : '自分だけ') +
+      (m.kind === 'link' ? '・リンク' : '・ファイル') +
+      (m.pdfFileId ? '・PDF変換済み' : '') + (m.convertNote ? '・' + esc(m.convertNote) : '') +
+      (editable ? '' : '・共通教材の変更は管理者だけです') + '</span>';
+    const head = editable
+      ? '<div class="mat-edit">' +
+        '<label class="mat-title">名前<input data-mat-title="' + esc(m.id) + '" value="' + esc(m.title) + '"></label>' +
+        '<label>カテゴリー<select data-mat-category="' + esc(m.id) + '">' + categoryOptions(m.category, '') + '</select></label>' +
+        '<label>学年（複数可・未選択は全学年）' + gradeChecksHtml('data-mat-grade', m.id, materialGrades(m)) + '</label>' +
+        '</div>'
+      : '<div><strong>' + esc(m.title) + '</strong></div>';
+    return '<div class="mat-card">' + head + meta + '<br>' +
+      '<button data-mat-open="' + esc(m.id) + '">開く／印刷</button>' +
+      (editable ? '<button data-mat-del="' + esc(m.id) + '">削除</button>' : '') +
+      '</div>';
+  }).join('')
     : '<p class="note">条件に合う教材がありません。上のドラッグ＆ドロップかリンク登録で追加してください。</p>';
   box.querySelectorAll('[data-mat-open]').forEach(el => el.onclick = () => openMaterial(el.dataset.matOpen));
   box.querySelectorAll('[data-mat-del]').forEach(el => el.onclick = () => deleteMaterial(el.dataset.matDel));
+  /* 一覧で名前・カテゴリー・学年を直す。入力中の欄が消えないよう一覧自体は描き直さない。 */
+  const afterMatEdit = () => { cache(); setDirty(true); renderWeek(); renderPlan(); };
+  box.querySelectorAll('[data-mat-title]').forEach(el => el.onchange = () => {
+    const rec = findMaterialRecord(el.dataset.matTitle);
+    if (!rec) return;
+    const title = el.value.trim();
+    if (!title) { el.value = rec.m.title || ''; log('教材の名前は空にできません。'); return; }
+    rec.m.title = title;
+    afterMatEdit();
+  });
+  box.querySelectorAll('[data-mat-category]').forEach(el => el.onchange = () => {
+    const rec = findMaterialRecord(el.dataset.matCategory);
+    if (!rec) return;
+    rec.m.category = el.value;
+    afterMatEdit();
+  });
+  box.querySelectorAll('[data-mat-grade]').forEach(el => el.onchange = () => {
+    const rec = findMaterialRecord(el.dataset.matGrade);
+    if (!rec) return;
+    const gs = materialGrades(rec.m).filter(g => g !== el.dataset.gradeVal);
+    if (el.checked) gs.push(el.dataset.gradeVal);
+    setMaterialGrades(rec.m, gs);
+    afterMatEdit();
+  });
 }
 function renderPending() {
   const box = $('pendingBox');
@@ -1246,7 +1322,7 @@ function renderPending() {
       '<div class="grid">' +
       '<label>タイトル<input data-pf="' + i + '|title" value="' + esc(pf.title) + '"></label>' +
       '<label>カテゴリー<select data-pf="' + i + '|category">' + categoryOptions(pf.category, '未選択') + '</select></label>' +
-      '<label>学年<select data-pf="' + i + '|grade">' + gradeOptions(pf.grade) + '</select></label>' +
+      '<label>学年（複数可・未選択は全学年）' + gradeChecksHtml('data-pf-grade', i, pf.grades, 'nodirty') + '</label>' +
       '<label>Unit／授業<input data-pf="' + i + '|unit" value="' + esc(pf.unit) + '" placeholder="Unit1ー① など（空欄可）"></label>' +
       '<label>公開範囲<select data-pf="' + i + '|scope"><option value="own"' + (pf.scope === 'own' ? ' selected' : '') + '>自分だけ</option><option value="common"' + (pf.scope === 'common' ? ' selected' : '') + '>共通（管理者のみ）</option></select></label>' +
       '<button data-pf-del="' + i + '">外す</button></div></div>').join('') +
@@ -1259,6 +1335,15 @@ function renderPending() {
     pf.touched = pf.touched || {};
     pf.touched[a[1]] = true;
   });
+  box.querySelectorAll('[data-pf-grade]').forEach(el => el.onchange = () => {
+    const pf = pendingFiles[Number(el.dataset.pfGrade)];
+    if (!pf) return;
+    const gs = normalizeGrades(pf.grades).filter(g => g !== el.dataset.gradeVal);
+    if (el.checked) gs.push(el.dataset.gradeVal);
+    pf.grades = normalizeGrades(gs);
+    pf.touched = pf.touched || {};
+    pf.touched.grades = true;
+  });
   box.querySelectorAll('[data-pf-del]').forEach(el => el.onclick = () => { pendingFiles.splice(Number(el.dataset.pfDel), 1); renderPending(); });
   const btn = $('btnRegisterPending');
   if (btn) btn.onclick = registerPending;
@@ -1267,7 +1352,7 @@ function addPendingFiles(fileList) {
   [...fileList].forEach(file => {
     const byName = classifyMaterialText(file.name, '', core.materialCategories);
     const pf = { file, title: file.name.replace(/\.[^.]+$/, ''),
-      category: byName.category, grade: byName.grade, unit: '', scope: 'own',
+      category: byName.category, grades: byName.grade ? [byName.grade] : [], unit: '', scope: 'own',
       autoNote: byName.note, touched: {} };
     pendingFiles.push(pf);
     /* 本文が読めるものは、読めた時点で判別を補う（手で直した項目は上書きしない） */
@@ -1275,7 +1360,7 @@ function addPendingFiles(fileList) {
       if (!body || !pendingFiles.includes(pf)) return;
       const r = classifyMaterialText(file.name, body, core.materialCategories);
       if (!pf.touched.category) pf.category = r.category;
-      if (!pf.touched.grade) pf.grade = r.grade;
+      if (!pf.touched.grades) pf.grades = r.grade ? [r.grade] : [];
       pf.autoNote = r.note;
       renderPending();
     });
@@ -1325,12 +1410,11 @@ async function registerPending() {
           (result && result.error ? '（' + result.error + '）' : '');
         return;
       }
-      addMaterialMeta({ id, title: pf.title || pf.file.name,
+      addMaterialMeta(setMaterialGrades({ id, title: pf.title || pf.file.name,
         category: pf.category || (core.materialCategories.includes('その他') ? 'その他' : (core.materialCategories[0] || 'その他')),
-        grade: pf.grade,
         unit: pf.unit, scope: pf.scope, kind: 'file', fileName: pf.file.name, mime: pf.file.type || '',
         fileId: result.fileId || '', pdfFileId: result.pdfFileId || '',
-        convertNote: result.pdfFileId ? '' : (result.convertNote || 'PDF変換はできませんでした（原本のまま保存）') });
+        convertNote: result.pdfFileId ? '' : (result.convertNote || 'PDF変換はできませんでした（原本のまま保存）') }, pf.grades));
       pendingFiles = pendingFiles.filter(x => x !== pf);
       renderMaterials(); renderWeek();
     } catch(e) { status.textContent = '登録失敗: ' + e.message; return; }
@@ -1400,7 +1484,7 @@ function renderPlan() {
           '</span>').join('') : '<span class="small">教材なし</span>') +
         (isAdmin ? '<div class="slot-mats"><select class="nodirty" data-plan-pick="' + ui + '|' + li + '">' +
           '<option value="">教材を付ける…</option>' +
-          allMaterials().map(m => '<option value="' + esc(m.id) + '">' + esc(m.title) + (m.category ? '（' + esc(m.category) + '）' : '') + '</option>').join('') +
+          allMaterials().map(m => '<option value="' + esc(m.id) + '">' + esc(m.title) + '（' + esc(m.category || '') + '・' + esc(materialGradeLabel(m)) + '）</option>').join('') +
           '</select></div>' : '') +
         '</div>';
     }).join('') + '</div>').join('')
@@ -1461,7 +1545,7 @@ function renderPlan() {
     cache(); setDirty(true); renderMaterials();
   };
   /* リンク登録もタイトル・URLからカテゴリーと学年を自動判別する（手で直した項目は上書きしない） */
-  const linkTouched = { category: false, grade: false };
+  const linkTouched = { category: false, grades: false };
   const classifyLink = () => {
     const title = $('linkTitle').value.trim();
     const url = $('linkUrl').value.trim();
@@ -1470,23 +1554,24 @@ function renderPlan() {
     try { decoded = decodeURIComponent(url); } catch(e) {}
     const r = classifyMaterialText(title + ' ' + decoded, '', core.materialCategories);
     if (!linkTouched.category) $('linkCategory').value = r.category;
-    if (!linkTouched.grade) $('linkGrade').value = r.grade;
+    if (!linkTouched.grades) document.querySelectorAll('[data-link-grade]').forEach(el => { el.checked = String(r.grade) === el.dataset.linkGrade; });
     $('linkAutoNote').textContent = r.note.replace('ファイル名', 'タイトル・URL');
   };
   $('linkTitle').oninput = classifyLink;
   $('linkUrl').oninput = classifyLink;
   $('linkCategory').onchange = () => { linkTouched.category = true; };
-  $('linkGrade').onchange = () => { linkTouched.grade = true; };
+  document.querySelectorAll('[data-link-grade]').forEach(el => el.onchange = () => { linkTouched.grades = true; });
   $('btnAddLink').onclick = async () => {
     const url = $('linkUrl').value.trim();
     const title = $('linkTitle').value.trim() || url;
     if (!/^https?:\/\//.test(url)) { log('リンクURLは https:// から始まる形で入れてください。'); return; }
     const scope = $('linkScope').value;
     if (scope === 'common' && !isAdmin) { log('共通教材の登録は管理者だけです。ログイン確認をしてください。'); return; }
-    const meta = { id: 'm' + Date.now() + Math.floor(Math.random() * 100000), title,
+    const meta = setMaterialGrades({ id: 'm' + Date.now() + Math.floor(Math.random() * 100000), title,
       category: $('linkCategory').value || (core.materialCategories.includes('その他') ? 'その他' : (core.materialCategories[0] || 'その他')),
-      grade: $('linkGrade').value, unit: $('linkUnit').value.trim(),
-      scope, kind: 'link', url, fileId: '', pdfFileId: '', convertNote: '' };
+      unit: $('linkUnit').value.trim(),
+      scope, kind: 'link', url, fileId: '', pdfFileId: '', convertNote: '' },
+      [...document.querySelectorAll('[data-link-grade]:checked')].map(el => el.dataset.linkGrade));
     if (/docs\.google\.com\/(document|spreadsheets|presentation)\//.test(url)) {
       log('Googleドキュメント等をPDF化しています…');
       try {
@@ -1498,8 +1583,8 @@ function renderPlan() {
     }
     addMaterialMeta(meta);
     $('linkTitle').value = ''; $('linkUrl').value = ''; $('linkUnit').value = '';
-    $('linkCategory').value = ''; $('linkGrade').value = ''; $('linkAutoNote').textContent = '';
-    linkTouched.category = false; linkTouched.grade = false;
+    $('linkCategory').value = ''; document.querySelectorAll('[data-link-grade]').forEach(el => { el.checked = false; }); $('linkAutoNote').textContent = '';
+    linkTouched.category = false; linkTouched.grades = false;
     renderMaterials(); renderWeek();
     log('リンク教材を登録しました。右下の「学校Googleへ保存」も押してください。');
   };
