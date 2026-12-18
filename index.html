@@ -265,7 +265,14 @@
 
   <section id="tab-plan" class="noprint" hidden>
     <h2>年間計画・単元計画</h2>
-    <p class="note">共通データです。編集・保存は管理者だけです。各時間に教材を付けると、週計画の該当する授業枠（同じ学年・Unit）にも教材名と印刷部数（人数＋予備）が出て、そこから開いて印刷できます。変更後は右下の「学校Googleへ保存」を押してください。</p>
+    <p class="note">共通データです。編集・保存は管理者だけです。学年ごとにUnit数と基本の単元時数を指定でき、単元ごとの時数も変えられます。設定がない学年は基本（3・4年：Unit9まで・各4時間／5・6年：Unit8まで・各8時間）で入力します。各時間に教材を付けると、週計画の該当する授業枠（同じ学年・Unit）にも教材が出て、そこから印刷できます。変更後は右下の「学校Googleへ保存」を押してください。</p>
+    <h3>学年ごとの設定（Unit数・基本の単元時数）</h3>
+    <div id="planConfigBox"></div>
+    <h3>年間計画（全学年）</h3>
+    <div id="planOverviewBox"></div>
+    <h3>Can-doリスト</h3>
+    <div id="candoBox"></div>
+    <h3>単元計画（学年ごと）</h3>
     <div class="grid">
       <label>学年<select id="planGrade" class="nodirty"><option value="3">3年</option><option value="4">4年</option><option value="5">5年</option><option value="6">6年</option></select></label>
       <label>新しいUnit名<input id="newUnitName" class="nodirty" placeholder="Unit1"></label>
@@ -320,6 +327,7 @@ let weekStart = mondayOf(new Date());
 let printRangeTouched = false;
 let printBuilt = false;
 let commonData = null;
+let commonLoaded = false;
 let isAdmin = false;
 let planGrade = '3';
 let pendingFiles = [];
@@ -507,10 +515,12 @@ $('btnLoad').onclick = async () => {
         core.materialCategories = ['プリント','テスト','解答','ワークシート','その他'];
       cache(); }
     const c = await jsonp('getAllCommon');
-    if (c.ok) commonData = c.value;
+    if (c.ok) { commonData = c.value; commonLoaded = true; }
     try { const w = await jsonp('whoami'); if (w.ok) isAdmin = !!w.isAdmin; } catch(e) {}
+    savedSnapshot = coreSnapshot();
+    const filled = ensurePlanDefaults();
     renderAll();
-    savedSnapshot = coreSnapshot(); setDirty(false);
+    setDirty(!!filled);
     log('読み込みました。' + (d.value ? '' : '（学校Google側にまだデータがないため、この端末の内容を表示しています）'));
   } catch(e) { log('読み込み失敗: ' + e.message); }
 };
@@ -1673,9 +1683,154 @@ async function printMaterial(id, copies) {
       '（Code.gsを最新版に貼り替えて新バージョンで再デプロイしたか確認してください）');
   }
 }
+const PLAN_DEFAULTS = { '3': { unitCount: 9, lessonsPerUnit: 4 }, '4': { unitCount: 9, lessonsPerUnit: 4 },
+  '5': { unitCount: 8, lessonsPerUnit: 8 }, '6': { unitCount: 8, lessonsPerUnit: 8 } };
+function planGradeConfig(grade) {
+  const g = planData().grades[String(grade)];
+  const cfg = (g && g.config) || {};
+  const d = PLAN_DEFAULTS[String(grade)] || { unitCount: 8, lessonsPerUnit: 4 };
+  return { unitCount: Math.max(1, Math.min(30, Number(cfg.unitCount) || d.unitCount)),
+           lessonsPerUnit: Math.max(1, Math.min(30, Number(cfg.lessonsPerUnit) || d.lessonsPerUnit)) };
+}
+function makeUnit(name, lessons) {
+  return { id: 'u' + Date.now() + Math.floor(Math.random() * 100000), name,
+    lessons: Array.from({ length: lessons }, () => ({ goal: '', materials: [] })) };
+}
+/* 設定がない学年は基本（3・4年 Unit9まで各4時間／5・6年 Unit8まで各8時間）で入力する。
+   学校Googleから読み込む前や管理者でないときは勝手に作らない。 */
+function ensurePlanDefaults() {
+  if (!commonLoaded || !isAdmin) return false;
+  let changed = false;
+  [3,4,5,6].forEach(grade => {
+    const data = planData();
+    const g = data.grades[String(grade)];
+    if (g && (g.config || (Array.isArray(g.units) && g.units.length))) return;
+    const d = PLAN_DEFAULTS[String(grade)];
+    data.grades[String(grade)] = { config: { unitCount: d.unitCount, lessonsPerUnit: d.lessonsPerUnit },
+      units: Array.from({ length: d.unitCount }, (_, i) => makeUnit('Unit' + (i + 1), d.lessonsPerUnit)) };
+    changed = true;
+  });
+  return changed;
+}
+function unitHasContent(u) {
+  return (u.lessons || []).some(l => (l.goal && l.goal.trim()) || (l.materials && l.materials.length));
+}
+function adjustUnitLessons(unit, count) {
+  unit.lessons = Array.isArray(unit.lessons) ? unit.lessons : [];
+  while (unit.lessons.length < count) unit.lessons.push({ goal: '', materials: [] });
+  unit.lessons.length = count;
+}
+function renderPlanConfig() {
+  const box = $('planConfigBox');
+  if (!box) return;
+  const dis = isAdmin ? '' : ' disabled';
+  box.innerHTML = '<table><tr><th>学年</th><th>Unit数</th><th>基本の単元時数</th><th>現在の合計</th><th></th></tr>' +
+    [3,4,5,6].map(grade => {
+      const cfg = planGradeConfig(grade);
+      const units = planUnits(grade);
+      const total = units.reduce((a, u) => a + (u.lessons || []).length, 0);
+      const annual = Number(core.annualHours[String(grade)]) || '';
+      return '<tr><td>' + grade + '年</td>' +
+        '<td><input type="number" min="1" max="30" style="width:70px" data-plan-unit-count="' + grade + '" value="' + cfg.unitCount + '"' + dis + '></td>' +
+        '<td><input type="number" min="1" max="30" style="width:70px" data-plan-lessons-per="' + grade + '" value="' + cfg.lessonsPerUnit + '"' + dis + '></td>' +
+        '<td>' + units.length + 'Unit・全' + total + '時間' + (annual ? '（年間' + annual + '時間）' : '') + '</td>' +
+        '<td><button data-plan-apply-units="' + grade + '"' + dis + '>Unit数をそろえる</button>' +
+        '<button data-plan-apply-lessons="' + grade + '"' + dis + '>全Unitを基本時数にそろえる</button></td></tr>';
+    }).join('') + '</table>' +
+    '<p class="small">「Unit数をそろえる」は不足分を基本時数で追加し、余分を取り除きます（既存Unitの時数はそのまま）。単元ごとの時数は下の単元計画で変えられます。</p>';
+  const saveConfig = grade => {
+    const data = planData();
+    if (!data.grades[String(grade)]) data.grades[String(grade)] = { units: [] };
+    data.grades[String(grade)].config = {
+      unitCount: Math.max(1, Math.min(30, Number(box.querySelector('[data-plan-unit-count="' + grade + '"]').value) || PLAN_DEFAULTS[String(grade)].unitCount)),
+      lessonsPerUnit: Math.max(1, Math.min(30, Number(box.querySelector('[data-plan-lessons-per="' + grade + '"]').value) || PLAN_DEFAULTS[String(grade)].lessonsPerUnit)) };
+    setDirty(true);
+  };
+  box.querySelectorAll('[data-plan-unit-count],[data-plan-lessons-per]').forEach(el => el.onchange = () => {
+    saveConfig(el.dataset.planUnitCount || el.dataset.planLessonsPer);
+    renderPlanConfig(); renderPlanOverview();
+  });
+  box.querySelectorAll('[data-plan-apply-units]').forEach(el => el.onclick = () => {
+    const grade = el.dataset.planApplyUnits;
+    saveConfig(grade);
+    const cfg = planGradeConfig(grade);
+    const data = planData();
+    if (!data.grades[String(grade)]) data.grades[String(grade)] = { units: [] };
+    const units = data.grades[String(grade)].units = Array.isArray(data.grades[String(grade)].units) ? data.grades[String(grade)].units : [];
+    if (units.length > cfg.unitCount) {
+      const removed = units.slice(cfg.unitCount);
+      if (removed.some(unitHasContent) &&
+          !confirm(grade + '年のUnitを' + cfg.unitCount + 'まで減らします。取り除くUnitにめあて・教材があります。続けますか。')) return;
+      units.length = cfg.unitCount;
+    }
+    while (units.length < cfg.unitCount)
+      units.push(makeUnit('Unit' + (units.length + 1), cfg.lessonsPerUnit));
+    setDirty(true); renderPlan(); renderWeek();
+  });
+  box.querySelectorAll('[data-plan-apply-lessons]').forEach(el => el.onclick = () => {
+    const grade = el.dataset.planApplyLessons;
+    saveConfig(grade);
+    const cfg = planGradeConfig(grade);
+    const units = planUnits(grade);
+    const losing = units.some(u => (u.lessons || []).slice(cfg.lessonsPerUnit)
+      .some(l => (l.goal && l.goal.trim()) || (l.materials && l.materials.length)));
+    if (losing && !confirm(grade + '年の全Unitを' + cfg.lessonsPerUnit + '時間にそろえます。減る時間にめあて・教材があります。続けますか。')) return;
+    units.forEach(u => adjustUnitLessons(u, cfg.lessonsPerUnit));
+    setDirty(true); renderPlan(); renderWeek();
+  });
+}
+function renderPlanOverview() {
+  const box = $('planOverviewBox');
+  if (!box) return;
+  box.innerHTML = '<table><tr><th>学年</th><th>年間計画（Unit・時数）</th><th>合計</th></tr>' +
+    [3,4,5,6].map(grade => {
+      const units = planUnits(grade);
+      const total = units.reduce((a, u) => a + (u.lessons || []).length, 0);
+      const annual = Number(core.annualHours[String(grade)]) || '';
+      const cfg = planGradeConfig(grade);
+      return '<tr><td>' + grade + '年</td><td>' +
+        (units.length ? units.map(u => esc(u.name) + '（' + (u.lessons || []).length + '時間）').join('／')
+          : '未登録（基本はUnit' + cfg.unitCount + 'まで・各' + cfg.lessonsPerUnit + '時間）') +
+        '</td><td>全' + total + '時間' + (annual ? '／年間' + annual + '時間' : '') + '</td></tr>';
+    }).join('') + '</table>';
+}
+function candoHtml(data, depth) {
+  if (data == null || data === '') return '';
+  if (typeof data === 'string' || typeof data === 'number')
+    return '<div style="white-space:pre-wrap">' + esc(data) + '</div>';
+  if (Array.isArray(data)) {
+    if (!data.length) return '';
+    return '<ul>' + data.map(item => '<li>' + candoHtml(item, (depth || 0) + 1) + '</li>').join('') + '</ul>';
+  }
+  if (typeof data === 'object') {
+    if ((depth || 0) > 4) return '<div>' + esc(JSON.stringify(data)) + '</div>';
+    const textKeys = ['text','canDo','cando','content','description','内容','文','目標'];
+    const main = textKeys.map(k => data[k]).find(v => typeof v === 'string' && v);
+    const rest = Object.keys(data).filter(k => !textKeys.includes(k));
+    if (main && !rest.length) return '<div>' + esc(main) + '</div>';
+    return (main ? '<div>' + esc(main) + '</div>' : '') + rest.map(k =>
+      '<div><strong>' + esc(k) + '</strong>' + candoHtml(data[k], (depth || 0) + 1) + '</div>').join('');
+  }
+  return '<div>' + esc(String(data)) + '</div>';
+}
+function renderCando() {
+  const box = $('candoBox');
+  if (!box) return;
+  if (!commonLoaded) {
+    box.innerHTML = '<p class="note">「学校Googleから読み込む」と、登録されているCan-doリストがここに表示されます。</p>';
+    return;
+  }
+  const data = commonData && commonData.cando;
+  const html = candoHtml(data, 0);
+  box.innerHTML = html || '<p class="note">Can-doリストはまだ登録されていません。</p>';
+}
 function renderPlan() {
   const box = $('planBox');
   if (!box) return;
+  if (ensurePlanDefaults()) setDirty(true);
+  renderPlanConfig();
+  renderPlanOverview();
+  renderCando();
   $('planGrade').value = planGrade;
   $('planAdminNote').textContent = isAdmin ? '管理者として編集できます。' :
     '編集は管理者だけです（接続・ログイン確認で管理者かどうか確認できます）。今は閲覧のみです。';
@@ -1684,6 +1839,7 @@ function renderPlan() {
   box.innerHTML = units.length ? units.map((u, ui) =>
     '<div class="plan-unit"><div class="grid">' +
     '<label>Unit名<input data-unit-name="' + ui + '" value="' + esc(u.name) + '"' + dis + '></label>' +
+    '<label>単元時数<input type="number" min="1" max="30" style="width:70px" data-unit-lessons="' + ui + '" value="' + (u.lessons || []).length + '"' + dis + '></label>' +
     '<button data-unit-del="' + ui + '"' + dis + '>このUnitを削除</button>' +
     '<button data-lesson-add="' + ui + '"' + dis + '>時間を追加</button></div>' +
     '<p class="small">' + esc(planGrade) + '年・年間計画：' + esc(u.name) + '（全' + (u.lessons || []).length + '時間）</p>' +
@@ -1705,6 +1861,17 @@ function renderPlan() {
     : '<p class="note">この学年の単元計画はまだありません。上の「Unit名」と「時間数」を入れて「Unitを追加」から作れます。</p>';
   box.querySelectorAll('[data-unit-name]').forEach(el => el.onchange = () => {
     planUnits(planGrade)[Number(el.dataset.unitName)].name = el.value; setDirty(true); renderPlan(); renderWeek();
+  });
+  box.querySelectorAll('[data-unit-lessons]').forEach(el => el.onchange = () => {
+    const unit = planUnits(planGrade)[Number(el.dataset.unitLessons)];
+    const count = Math.max(1, Math.min(30, Number(el.value) || (unit.lessons || []).length || 1));
+    const losing = (unit.lessons || []).slice(count)
+      .some(l => (l.goal && l.goal.trim()) || (l.materials && l.materials.length));
+    if (losing && !confirm(unit.name + 'を' + count + '時間に減らします。減る時間にめあて・教材があります。続けますか。')) {
+      renderPlan(); return;
+    }
+    adjustUnitLessons(unit, count);
+    setDirty(true); renderPlan(); renderWeek();
   });
   box.querySelectorAll('[data-unit-del]').forEach(el => el.onclick = () => {
     const units2 = planData().grades[planGrade].units;
@@ -1834,11 +2001,11 @@ function renderPlan() {
     renderMaterials(); renderWeek();
     log('リンク教材を登録しました。右下の「学校Googleへ保存」も押してください。');
   };
-  $('planGrade').onchange = e => { planGrade = e.target.value; renderPlan(); };
+  $('planGrade').onchange = e => { planGrade = e.target.value; $('newUnitLessons').value = planGradeConfig(planGrade).lessonsPerUnit; renderPlan(); };
   $('btnAddUnit').onclick = () => {
     if (!isAdmin) { log('単元計画の編集は管理者だけです。接続・ログイン確認で管理者かどうか確認してください。'); return; }
     const name = $('newUnitName').value.trim() || ('Unit' + (planUnits(planGrade).length + 1));
-    const count = Math.max(1, Math.min(30, Number($('newUnitLessons').value) || 1));
+    const count = Math.max(1, Math.min(30, Number($('newUnitLessons').value) || planGradeConfig(planGrade).lessonsPerUnit));
     const data = planData();
     if (!data.grades[planGrade]) data.grades[planGrade] = { units: [] };
     data.grades[planGrade].units.push({ id: 'u' + Date.now(), name,
