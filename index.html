@@ -181,7 +181,7 @@
 
   <section id="tab-materials" class="noprint" hidden>
     <h2>教材（PDF・Word・Googleドキュメントなど）</h2>
-    <p class="note">ファイルは学校Google側（Driveの「教員用サイト教材」フォルダ）に保存され、GitHubには入りません。テスト・解答は「自分だけ」にしてください。Word・Excel・PowerPoint・Googleドキュメント／スプレッドシート／スライドは、可能なものはPDFに変換して保存します（変換できないものは原本のまま保存し、その旨を表示します）。1ファイル10MBまでです。登録後は右下の「学校Googleへ保存」も押してください。</p>
+    <p class="note">ファイルは学校Google側（Driveの「教員用サイト教材」フォルダ）に保存され、GitHubには入りません。テスト・解答は「自分だけ」にしてください。Word・Excel・PowerPoint・Googleドキュメント／スプレッドシート／スライドは、可能なものはPDFに変換して保存します（変換できないものは原本のまま保存し、その旨を表示します）。1ファイル10MBまでです。ファイルを入れると、ファイル名と本文（読める範囲）からカテゴリーと学年を自動判別してあらかじめ入れます（判別はこの端末の中だけで行い、外部へは送りません。登録前に手で直せます。Unit／授業は自動では付けません）。登録後は右下の「学校Googleへ保存」も押してください。</p>
     <div class="dropzone" id="dropZone">ここに教材ファイルをドラッグ＆ドロップ<br><span class="small">または</span><br><input type="file" id="matFileInput" multiple class="nodirty"></div>
     <div id="pendingBox"></div>
     <h3>リンクで登録</h3>
@@ -194,7 +194,8 @@
       <label>公開範囲<select id="linkScope" class="nodirty"><option value="own">自分だけ</option><option value="common">共通（管理者のみ）</option></select></label>
       <button id="btnAddLink">リンクを登録</button>
     </div>
-    <p class="note">Googleドキュメント／スプレッドシート／スライドのURLは、登録時にPDF化を試みます。</p>
+    <p class="small" id="linkAutoNote"></p>
+    <p class="note">Googleドキュメント／スプレッドシート／スライドのURLは、登録時にPDF化を試みます。タイトルやURLからカテゴリーと学年を自動判別してあらかじめ入れます（手で直せます）。</p>
     <h3>カテゴリー</h3>
     <div class="grid"><label>新しいカテゴリー<input id="newCategory" class="nodirty" placeholder="例：掲示物"></label><button id="btnAddCategory">カテゴリーを追加</button></div>
     <p class="small" id="categoryList"></p>
@@ -1015,10 +1016,204 @@ function gradeOptions(selected) {
   return '<option value="">全学年</option>' + [3,4,5,6].map(g =>
     '<option value="' + g + '"' + (String(selected) === String(g) ? ' selected' : '') + '>' + g + '年</option>').join('');
 }
+/* 教材の自動判別（この端末の中だけで行い、外部へは送らない） */
+function normalizeForClassify(s) {
+  return String(s || '')
+    .replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+    .replace(/[Ａ-Ｚａ-ｚ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+    .replace(/[’‘]/g, "'").toLowerCase();
+}
+const CATEGORY_RULES = [
+  { category: '解答', priority: 4, words: ['模範解答','解答','答え','こたえ','解説','answer key','answers','answer','解答編'] },
+  { category: 'テスト', priority: 3, words: ['小テスト','確認テスト','単元テスト','テスト','quiz','test','試験','考査'] },
+  { category: 'ワークシート', priority: 2, words: ['ワークシート','worksheet','work sheet','練習問題','練習','ドリル','drill','問題集'] },
+  { category: 'プリント', priority: 1, words: ['プリント','配布','print','シート','sheet','カード','card'] }
+];
+function classifyMaterialText(nameText, bodyText, categories) {
+  const cats = (categories && categories.length) ? categories : ['プリント','テスト','解答','ワークシート','その他'];
+  const sources = [
+    { label: 'ファイル名', text: normalizeForClassify(nameText), weight: 3 },
+    { label: '本文', text: normalizeForClassify(bodyText).slice(0, 20000), weight: 1 }
+  ];
+  const catScores = {};
+  const catReasons = {};
+  for (const src of sources) {
+    if (!src.text) continue;
+    for (const rule of CATEGORY_RULES) {
+      if (!cats.includes(rule.category)) continue;
+      for (const w of rule.words) {
+        if (src.text.includes(normalizeForClassify(w))) {
+          const score = src.weight * 10 + rule.priority;
+          if (!catScores[rule.category] || score > catScores[rule.category]) {
+            catScores[rule.category] = score;
+            catReasons[rule.category] = src.label + 'の「' + w + '」';
+          }
+        }
+      }
+    }
+    /* 自由カテゴリーは名前そのものが出てきたら候補にする */
+    for (const c of cats) {
+      if (CATEGORY_RULES.some(r => r.category === c) || c === 'その他') continue;
+      if (c && src.text.includes(normalizeForClassify(c))) {
+        const score = src.weight * 10 + 5;
+        if (!catScores[c] || score > catScores[c]) {
+          catScores[c] = score;
+          catReasons[c] = src.label + 'の「' + c + '」';
+        }
+      }
+    }
+  }
+  let category = '', categoryReason = '';
+  const ranked = Object.keys(catScores).sort((a, b) => catScores[b] - catScores[a]);
+  if (ranked.length) { category = ranked[0]; categoryReason = catReasons[category]; }
+  const gradeScores = {};
+  const gradeReasons = {};
+  const gradePatterns = [
+    { re: /([3-6])\s*年(生)?/g, label: m => m[0] },
+    { re: /grade\s*([3-6])/g, label: m => m[0] },
+    { re: /([3-6])(?:st|nd|rd|th)\s*grade/g, label: m => m[0] },
+    { re: /(?:^|[^a-z0-9])g\s*([3-6])(?:[^a-z0-9]|$)/g, label: m => 'G' + m[1] },
+    { re: /let'?s\s*try!?\s*([12])/g, label: m => "Let's Try " + m[1], map: v => (v === '1' ? '3' : '4') },
+    { re: /blue\s*sky(?:\s*elementary)?\s*([56])/g, label: m => 'Blue Sky ' + m[1] }
+  ];
+  for (const src of sources) {
+    if (!src.text) continue;
+    for (const p of gradePatterns) {
+      p.re.lastIndex = 0;
+      let m;
+      while ((m = p.re.exec(src.text)) !== null) {
+        const g = p.map ? p.map(m[1]) : m[1];
+        if (!['3','4','5','6'].includes(g)) continue;
+        const score = src.weight * 10;
+        if (!gradeScores[g] || score > gradeScores[g]) {
+          gradeScores[g] = score;
+          gradeReasons[g] = src.label + 'の「' + p.label(m) + '」';
+        }
+        if (m.index === p.re.lastIndex) p.re.lastIndex++;
+      }
+    }
+  }
+  let grade = '', gradeReason = '';
+  const granked = Object.keys(gradeScores).sort((a, b) => gradeScores[b] - gradeScores[a]);
+  if (granked.length === 1 || (granked.length > 1 && gradeScores[granked[0]] > gradeScores[granked[1]])) {
+    grade = granked[0]; gradeReason = gradeReasons[grade];
+  }
+  const parts = [];
+  if (category) parts.push('カテゴリー「' + category + '」は' + categoryReason + 'から判別');
+  if (grade) parts.push('学年「' + grade + '年」は' + gradeReason + 'から判別');
+  if (!category && !grade) parts.push('カテゴリー・学年は判別できませんでした。選んでください');
+  else if (!category) parts.push('カテゴリーは判別できませんでした。選んでください');
+  else if (!grade) parts.push('学年は判別できませんでした（全学年のまま登録もできます）');
+  return { category, grade, note: '自動判別：' + parts.join('／') + '（手で直せます）' };
+}
+function stripXmlText(xml) {
+  return String(xml || '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'").replace(/&#x([0-9a-fA-F]+);/g, (m, h) => String.fromCharCode(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (m, d) => String.fromCharCode(Number(d)))
+    .replace(/&amp;/g, '&').replace(/\s+/g, ' ');
+}
+async function inflateBytes(bytes, format) {
+  if (typeof DecompressionStream === 'undefined') return null;
+  try {
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream(format));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  } catch(e) { return null; }
+}
+/* .docx/.xlsx/.pptx（zip）の中のXMLからテキストを取り出す */
+async function extractZipText(buffer) {
+  const bytes = new Uint8Array(buffer);
+  const view = new DataView(buffer);
+  const decoder = new TextDecoder('utf-8');
+  const wanted = /^(word\/document\.xml|word\/header\d*\.xml|word\/footer\d*\.xml|xl\/sharedStrings\.xml|xl\/worksheets\/sheet\d+\.xml|ppt\/slides\/slide\d+\.xml|docProps\/core\.xml)$/;
+  const texts = [];
+  let pos = 0;
+  while (pos + 30 <= bytes.length && texts.join(' ').length < 20000) {
+    if (view.getUint32(pos, true) !== 0x04034b50) break;
+    const method = view.getUint16(pos + 8, true);
+    let compSize = view.getUint32(pos + 18, true);
+    const nameLen = view.getUint16(pos + 26, true);
+    const extraLen = view.getUint16(pos + 28, true);
+    const name = decoder.decode(bytes.slice(pos + 30, pos + 30 + nameLen));
+    const dataStart = pos + 30 + nameLen + extraLen;
+    if (compSize === 0xFFFFFFFF) break;
+    if (wanted.test(name) && compSize > 0 && compSize < 5 * 1024 * 1024) {
+      const comp = bytes.slice(dataStart, dataStart + compSize);
+      const raw = method === 0 ? comp : (method === 8 ? await inflateBytes(comp, 'deflate-raw') : null);
+      if (raw) texts.push(stripXmlText(decoder.decode(raw)));
+    }
+    pos = dataStart + compSize;
+    /* データ記述子（署名付き）がある場合は読み飛ばす */
+    if (pos + 4 <= bytes.length && view.getUint32(pos, true) === 0x08074b50) pos += 16;
+  }
+  return texts.join(' ');
+}
+/* PDFは可能な範囲でテキストを取り出す（圧縮ストリームと文字列描画） */
+async function extractPdfText(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let latin = '';
+  const chunk = 65536;
+  for (let i = 0; i < bytes.length && i < 3 * 1024 * 1024; i += chunk)
+    latin += String.fromCharCode.apply(null, bytes.slice(i, Math.min(i + chunk, bytes.length)));
+  const texts = [];
+  const collect = s => {
+    const re = /\((?:\\.|[^()\\]){1,200}\)\s*(?:Tj|TJ|'|")/g;
+    let m;
+    while ((m = re.exec(s)) !== null && texts.join(' ').length < 20000) {
+      texts.push(m[0].slice(1, m[0].lastIndexOf(')'))
+        .replace(/\\([()\\])/g, '$1').replace(/\\n/g, ' ').replace(/\\r/g, ' '));
+    }
+    const hexRe = /<([0-9a-fA-F\s]{4,})>\s*Tj/g;
+    while ((m = hexRe.exec(s)) !== null && texts.join(' ').length < 20000) {
+      const hex = m[1].replace(/\s/g, '');
+      let t = '';
+      for (let i = 0; i + 1 < hex.length; i += 2) {
+        const code = parseInt(hex.slice(i, i + 2), 16);
+        if (code >= 32 && code < 127) t += String.fromCharCode(code);
+      }
+      if (t) texts.push(t);
+    }
+  };
+  collect(latin);
+  const streamRe = /stream\r?\n/g;
+  let sm, tried = 0;
+  while ((sm = streamRe.exec(latin)) !== null && tried < 20 && texts.join(' ').length < 20000) {
+    const start = sm.index + sm[0].length;
+    const end = latin.indexOf('endstream', start);
+    if (end < 0 || end - start > 2 * 1024 * 1024) continue;
+    tried++;
+    let raw = await inflateBytes(bytes.slice(start, end), 'deflate');
+    if (!raw && end > start && (bytes[end - 1] === 10 || bytes[end - 1] === 13))
+      raw = await inflateBytes(bytes.slice(start, end - 1), 'deflate');
+    if (!raw && end > start + 1 && bytes[end - 2] === 13 && bytes[end - 1] === 10)
+      raw = await inflateBytes(bytes.slice(start, end - 2), 'deflate');
+    if (raw) {
+      let s = '';
+      for (let i = 0; i < raw.length; i += chunk)
+        s += String.fromCharCode.apply(null, raw.slice(i, Math.min(i + chunk, raw.length)));
+      collect(s);
+    }
+  }
+  return texts.join(' ');
+}
+async function extractMaterialText(file) {
+  try {
+    const name = (file.name || '').toLowerCase();
+    if (/\.(docx|xlsx|pptx)$/.test(name)) return await extractZipText(await file.arrayBuffer());
+    if (/\.pdf$/.test(name) || file.type === 'application/pdf') return await extractPdfText(await file.arrayBuffer());
+    if (/\.(txt|csv|tsv|md)$/.test(name) || (file.type || '').startsWith('text/')) {
+      const buf = await file.arrayBuffer();
+      try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); }
+      catch(e) { return new TextDecoder('shift_jis').decode(buf); }
+    }
+  } catch(e) { /* 読めなければファイル名だけで判別する */ }
+  return '';
+}
 function renderMaterials() {
   const box = $('materialsBox');
   if (!box) return;
-  $('linkCategory').innerHTML = categoryOptions($('linkCategory').value || core.materialCategories[0]);
+  $('linkCategory').innerHTML = categoryOptions($('linkCategory').value, '未選択');
   $('categoryList').textContent = 'カテゴリー：' + core.materialCategories.join('／');
   const units = [...new Set(allMaterials().map(m => m.unit).filter(Boolean))].sort();
   $('matFilterCategory').innerHTML = categoryOptions(matFilter.category, 'すべて');
@@ -1044,21 +1239,25 @@ function renderMaterials() {
 function renderPending() {
   const box = $('pendingBox');
   if (!box) return;
-  box.innerHTML = pendingFiles.length ? '<h3>登録するファイル（カテゴリー・学年・Unitを選んでください）</h3>' +
+  box.innerHTML = pendingFiles.length ? '<h3>登録するファイル（カテゴリーと学年は自動判別済みです。確認して、必要なら直してください）</h3>' +
     pendingFiles.map((pf, i) =>
       '<div class="mat-card"><strong>' + esc(pf.file.name) + '</strong> <span class="small">' + Math.round(pf.file.size / 1024) + 'KB</span>' +
+      (pf.autoNote ? '<div class="small">' + esc(pf.autoNote) + '</div>' : '') +
       '<div class="grid">' +
       '<label>タイトル<input data-pf="' + i + '|title" value="' + esc(pf.title) + '"></label>' +
-      '<label>カテゴリー<select data-pf="' + i + '|category">' + categoryOptions(pf.category) + '</select></label>' +
+      '<label>カテゴリー<select data-pf="' + i + '|category">' + categoryOptions(pf.category, '未選択') + '</select></label>' +
       '<label>学年<select data-pf="' + i + '|grade">' + gradeOptions(pf.grade) + '</select></label>' +
-      '<label>Unit／授業<input data-pf="' + i + '|unit" value="' + esc(pf.unit) + '" placeholder="Unit1ー① など"></label>' +
+      '<label>Unit／授業<input data-pf="' + i + '|unit" value="' + esc(pf.unit) + '" placeholder="Unit1ー① など（空欄可）"></label>' +
       '<label>公開範囲<select data-pf="' + i + '|scope"><option value="own"' + (pf.scope === 'own' ? ' selected' : '') + '>自分だけ</option><option value="common"' + (pf.scope === 'common' ? ' selected' : '') + '>共通（管理者のみ）</option></select></label>' +
       '<button data-pf-del="' + i + '">外す</button></div></div>').join('') +
     '<button id="btnRegisterPending">上のファイルを教材として登録（学校Googleへアップロード）</button> <span class="small" id="pendingStatus"></span>'
     : '';
   box.querySelectorAll('[data-pf]').forEach(el => el.onchange = () => {
     const a = el.dataset.pf.split('|');
-    pendingFiles[Number(a[0])][a[1]] = el.value;
+    const pf = pendingFiles[Number(a[0])];
+    pf[a[1]] = el.value;
+    pf.touched = pf.touched || {};
+    pf.touched[a[1]] = true;
   });
   box.querySelectorAll('[data-pf-del]').forEach(el => el.onclick = () => { pendingFiles.splice(Number(el.dataset.pfDel), 1); renderPending(); });
   const btn = $('btnRegisterPending');
@@ -1066,8 +1265,20 @@ function renderPending() {
 }
 function addPendingFiles(fileList) {
   [...fileList].forEach(file => {
-    pendingFiles.push({ file, title: file.name.replace(/\.[^.]+$/, ''),
-      category: core.materialCategories[0] || 'その他', grade: '', unit: '', scope: 'own' });
+    const byName = classifyMaterialText(file.name, '', core.materialCategories);
+    const pf = { file, title: file.name.replace(/\.[^.]+$/, ''),
+      category: byName.category, grade: byName.grade, unit: '', scope: 'own',
+      autoNote: byName.note, touched: {} };
+    pendingFiles.push(pf);
+    /* 本文が読めるものは、読めた時点で判別を補う（手で直した項目は上書きしない） */
+    extractMaterialText(file).then(body => {
+      if (!body || !pendingFiles.includes(pf)) return;
+      const r = classifyMaterialText(file.name, body, core.materialCategories);
+      if (!pf.touched.category) pf.category = r.category;
+      if (!pf.touched.grade) pf.grade = r.grade;
+      pf.autoNote = r.note;
+      renderPending();
+    });
   });
   renderPending();
 }
@@ -1114,7 +1325,9 @@ async function registerPending() {
           (result && result.error ? '（' + result.error + '）' : '');
         return;
       }
-      addMaterialMeta({ id, title: pf.title || pf.file.name, category: pf.category, grade: pf.grade,
+      addMaterialMeta({ id, title: pf.title || pf.file.name,
+        category: pf.category || (core.materialCategories.includes('その他') ? 'その他' : (core.materialCategories[0] || 'その他')),
+        grade: pf.grade,
         unit: pf.unit, scope: pf.scope, kind: 'file', fileName: pf.file.name, mime: pf.file.type || '',
         fileId: result.fileId || '', pdfFileId: result.pdfFileId || '',
         convertNote: result.pdfFileId ? '' : (result.convertNote || 'PDF変換はできませんでした（原本のまま保存）') });
@@ -1247,6 +1460,23 @@ function renderPlan() {
     $('newCategory').value = '';
     cache(); setDirty(true); renderMaterials();
   };
+  /* リンク登録もタイトル・URLからカテゴリーと学年を自動判別する（手で直した項目は上書きしない） */
+  const linkTouched = { category: false, grade: false };
+  const classifyLink = () => {
+    const title = $('linkTitle').value.trim();
+    const url = $('linkUrl').value.trim();
+    if (!title && !url) { $('linkAutoNote').textContent = ''; return; }
+    let decoded = url;
+    try { decoded = decodeURIComponent(url); } catch(e) {}
+    const r = classifyMaterialText(title + ' ' + decoded, '', core.materialCategories);
+    if (!linkTouched.category) $('linkCategory').value = r.category;
+    if (!linkTouched.grade) $('linkGrade').value = r.grade;
+    $('linkAutoNote').textContent = r.note.replace('ファイル名', 'タイトル・URL');
+  };
+  $('linkTitle').oninput = classifyLink;
+  $('linkUrl').oninput = classifyLink;
+  $('linkCategory').onchange = () => { linkTouched.category = true; };
+  $('linkGrade').onchange = () => { linkTouched.grade = true; };
   $('btnAddLink').onclick = async () => {
     const url = $('linkUrl').value.trim();
     const title = $('linkTitle').value.trim() || url;
@@ -1254,7 +1484,8 @@ function renderPlan() {
     const scope = $('linkScope').value;
     if (scope === 'common' && !isAdmin) { log('共通教材の登録は管理者だけです。ログイン確認をしてください。'); return; }
     const meta = { id: 'm' + Date.now() + Math.floor(Math.random() * 100000), title,
-      category: $('linkCategory').value, grade: $('linkGrade').value, unit: $('linkUnit').value.trim(),
+      category: $('linkCategory').value || (core.materialCategories.includes('その他') ? 'その他' : (core.materialCategories[0] || 'その他')),
+      grade: $('linkGrade').value, unit: $('linkUnit').value.trim(),
       scope, kind: 'link', url, fileId: '', pdfFileId: '', convertNote: '' };
     if (/docs\.google\.com\/(document|spreadsheets|presentation)\//.test(url)) {
       log('Googleドキュメント等をPDF化しています…');
@@ -1267,6 +1498,8 @@ function renderPlan() {
     }
     addMaterialMeta(meta);
     $('linkTitle').value = ''; $('linkUrl').value = ''; $('linkUnit').value = '';
+    $('linkCategory').value = ''; $('linkGrade').value = ''; $('linkAutoNote').textContent = '';
+    linkTouched.category = false; linkTouched.grade = false;
     renderMaterials(); renderWeek();
     log('リンク教材を登録しました。右下の「学校Googleへ保存」も押してください。');
   };
