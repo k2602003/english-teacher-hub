@@ -339,6 +339,7 @@
   <p id="endedMsg">おつかれさまでした。このタブを閉じてください。</p>
   <button id="btnResume">サイトに戻る</button>
 </div>
+<script src="cando-data.js"></script>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
@@ -2185,13 +2186,11 @@ function candoHtml(data, depth) {
 function renderCando() {
   const box = $('candoBox');
   if (!box) return;
-  if (!commonLoaded) {
-    box.innerHTML = '<p class="note">「学校Googleから読み込む」と、登録されているCan-doリストがここに表示されます。</p>';
-    return;
-  }
-  const data = commonData && commonData.cando;
+  const registered = commonLoaded && commonData && commonData.cando;
+  const data = registered || window.LATEST_CANDO;
   const html = candoHtml(data, 0);
-  box.innerHTML = html || '<p class="note">Can-doリストはまだ登録されていません。</p>';
+  box.innerHTML = (registered ? '' : '<p class="note">最新CanDoリスト（2026-12-18受領）を表示しています。</p>') +
+    (html || '<p class="note">Can-doリストはまだ登録されていません。</p>');
 }
 function renderPlan() {
   const box = $('planBox');
