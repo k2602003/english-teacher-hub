@@ -69,6 +69,10 @@
   .mat-warn { background: #fff3cd; border: 2px solid #e0a800; border-radius: 8px; padding: 8px 10px; margin: 6px 0; font-weight: bold; color: #7a4d00; }
   .unit-start-note { background: #fff3cd; border: 1px solid #e0a800; border-radius: 8px; padding: 8px 10px; margin: 6px 0; color: #7a4d00; }
   .unit-start-note button { margin: 6px 8px 0 0; padding: 4px 16px; font-weight: bold; cursor: pointer; }
+  .unit-start-table td { vertical-align: top; }
+  .lesson-chip { display: inline-block; background: #eef4ff; border: 1px solid #b9d2f5; border-radius: 999px; padding: 1px 8px; margin: 1px 2px 1px 0; font-size: 0.85em; white-space: nowrap; }
+  .lesson-chip.diff { background: #ffe1b3; border-color: #e0a800; font-weight: bold; }
+  .unit-len-btn { padding: 2px 10px; margin: 0 2px; font-weight: bold; }
   .mat-card.needs-input { border: 2px solid #e0a800; background: #fffdf2; }
   .slot-mats { margin-top: 4px; }
   .slot-mats select { max-width: 100%; }
@@ -210,7 +214,7 @@
     <div class="week-wrap"><table id="weekTable" class="week-table"></table></div>
     <div class="noprint">
       <h3>クラスごとの単元開始</h3>
-      <p class="note">学校・学年ごとに、各単元を始める日を指定できます。指定した日から、そのクラスの授業枠に「Unit1ー①」「Unit1ー②」…と自動で入り、単元の時間数が終わると次の単元へ進みます。空白・授業なし・祝日・長期休みは進みません。枠に手で書いた単元番号が優先され、空欄に戻すと自動に戻ります。変更後は右下の「学校Googleへ保存」を押してください。</p>
+      <p class="note">学校・学年ごとに、単元の開始日を1つ入れると、それ以降の単元は週案（基本時間割とその週の変更）に合わせて自動で入ります。開始日を変えると、その単元から指定し直せます（空欄に戻すと自動に戻ります）。授業日のうち、基本の時間割と違う日（週案で変更・追加した枠）は色を変えて表示します。＋－で、そのクラスだけ単元の時間数を伸ばしたり減らしたりできます。空白・授業なし・祝日・長期休みは進みません。枠に手で書いた単元番号が優先されます。変更後は右下の「学校Googleへ保存」を押してください。</p>
       <div class="grid">
         <label>学校<select id="unitStartSchool" class="nodirty"></select></label>
         <label>学年<select id="unitStartGrade" class="nodirty"><option value="3">3年</option><option value="4">4年</option><option value="5">5年</option><option value="6">6年</option></select></label>
@@ -403,7 +407,7 @@ window.addEventListener('beforeunload', e => {
 
 function defaultCore() {
   return { revision: 0, year: 2026, annualHours: { '3':35,'4':35,'5':70,'6':70 },
-    schools: [], breaks: [], base: {}, overrides: {}, done: {}, events: {}, lunch: {}, weekMemos: {}, dayMemos: {}, unitStarts: {},
+    schools: [], breaks: [], base: {}, overrides: {}, done: {}, events: {}, lunch: {}, weekMemos: {}, dayMemos: {}, unitStarts: {}, unitLengths: {},
     materials: [], materialCategories: ['プリント','テスト','解答','ワークシート','その他'] };
 }
 /* 旧・週メモ（全幅欄）は消さずに、その週の月曜のメモ欄へ移す */
@@ -821,41 +825,46 @@ function numToCircled(n) {
   return (n >= 1 && n <= 20) ? map[n - 1] : String(n);
 }
 let autoLabelCache = {};
-function planUnitList(grade) {
+function planUnitList(grade, schoolId) {
   const units = planUnits(grade);
-  if (units.length) return units.map(u => ({ name: u.name, lessons: Math.max(1, (u.lessons || []).length || 1) }));
   const cfg = (typeof planGradeConfig === 'function') ? planGradeConfig(grade)
     : { unitCount: (grade <= 4 ? 9 : 8), lessonsPerUnit: (grade <= 4 ? 4 : 8) };
-  return Array.from({ length: cfg.unitCount }, (_, i) => ({ name: 'Unit' + (i + 1), lessons: cfg.lessonsPerUnit }));
+  const base = units.length
+    ? units.map(u => ({ name: u.name, lessons: Math.max(1, (u.lessons || []).length || 1) }))
+    : Array.from({ length: cfg.unitCount }, (_, i) => ({ name: 'Unit' + (i + 1), lessons: cfg.lessonsPerUnit }));
+  /* クラスごとに＋－で変えた時間数（core.unitLengths）を反映する */
+  const lens = schoolId && core.unitLengths && core.unitLengths[schoolId] && core.unitLengths[schoolId][String(grade)];
+  return base.map(u => {
+    const adj = lens && Number(lens[u.name]);
+    return { name: u.name, baseLessons: u.lessons, lessons: (adj >= 1) ? adj : u.lessons };
+  });
 }
 /* クラス（学校×学年）ごとの単元開始日から、授業枠の単元番号を自動で決める。
-   開始日を指定した単元はその日から①になり、時間数が終わると次の単元へ進む。 */
-function autoUnitLabel(dateStr, period, schoolId, grade, type) {
-  if (type !== 'lesson' || !schoolId || !grade) return '';
-  const starts = core.unitStarts && core.unitStarts[schoolId] && core.unitStarts[schoolId][String(grade)];
-  if (!starts) return '';
-  const units = planUnitList(grade);
-  const configured = units.map((u, i) => ({ i, date: starts[u.name] || '' })).filter(x => x.date);
-  if (!configured.length) return '';
-  const cacheKey = dateStr + '|' + period + '|' + schoolId + '|' + grade;
+   開始日を1つ指定すれば、それ以降の単元は週案（基本時間割とその週の変更）に合わせて続く。
+   開始日を指定した単元はその日から①になり（通常進行より優先）、時間数が終わると次の単元へ進む。 */
+function classUnitSchedule(schoolId, grade) {
+  const cacheKey = 'schedule|' + schoolId + '|' + grade;
   if (cacheKey in autoLabelCache) return autoLabelCache[cacheKey];
-  const firstDate = configured.map(x => x.date).sort()[0];
-  let result = '';
-  if (dateStr >= firstDate) {
+  const units = planUnitList(grade, schoolId);
+  const starts = (core.unitStarts && core.unitStarts[schoolId] && core.unitStarts[schoolId][String(grade)]) || {};
+  const configured = units.map((u, i) => ({ i, date: starts[u.name] || '' })).filter(x => x.date);
+  const byUnit = units.map(() => []);
+  const labelBySlot = {};
+  if (configured.length) {
+    const firstDate = configured.map(x => x.date).sort()[0];
     let unitIdx = configured.slice().sort((a, b) => a.date < b.date ? -1 : 1)[0].i;
     let lessonIdx = 0;
     let prevLessonDate = '';
-    const start = parseDateStr(firstDate), end = parseDateStr(dateStr);
-    outer:
+    const start = parseDateStr(firstDate);
+    const yearEnd = parseDateStr((listYear() + 1) + '-03-31');
+    const end = (start <= yearEnd) ? yearEnd : addDays(start, 400);
     for (let d = new Date(start); d <= end; d = addDays(d, 1)) {
       const dayIdx = (d.getDay() + 6) % 7;
       if (dayIdx > 4) continue;
       const ds = fmtDate(d);
       for (let p = 1; p <= 6; p++) {
-        if (ds === dateStr && p > period) break outer;
         const s = slotFor(ds, dayIdx, p, true);
         if (s.type !== 'lesson' || s.schoolId !== schoolId || String(s.grade) !== String(grade)) continue;
-        /* 開始日に達したら、その単元の①に切り替える（通常進行より優先） */
         const due = configured.filter(x => x.date <= ds && x.date > prevLessonDate);
         if (due.length) {
           unitIdx = due.sort((a, b) => a.date === b.date ? a.i - b.i : (a.date < b.date ? -1 : 1))[due.length - 1].i;
@@ -867,15 +876,24 @@ function autoUnitLabel(dateStr, period, schoolId, grade, type) {
           }
         }
         prevLessonDate = ds;
-        if (ds === dateStr && p === period) {
-          result = units[unitIdx].name + 'ー' + numToCircled(lessonIdx);
-          break outer;
-        }
+        /* 基本の時間割どおりの枠か（週案で学校・学年・授業／空白を変えた枠は「違う」とする） */
+        const key = (dayIdx + 1) + '-' + p;
+        const base = core.base[key] || null;
+        const ov = (core.overrides[ds] || {})[key];
+        const isBase = !!(base && base.schoolId === schoolId && String(base.grade) === String(grade)) &&
+          !(ov && ('schoolId' in ov || 'grade' in ov || ov.type));
+        byUnit[unitIdx].push({ date: ds, period: p, lessonIdx, isBase });
+        labelBySlot[ds + '|' + p] = units[unitIdx].name + 'ー' + numToCircled(lessonIdx);
       }
     }
   }
+  const result = { units, byUnit, labelBySlot };
   autoLabelCache[cacheKey] = result;
   return result;
+}
+function autoUnitLabel(dateStr, period, schoolId, grade, type) {
+  if (type !== 'lesson' || !schoolId || !grade) return '';
+  return classUnitSchedule(schoolId, grade).labelBySlot[dateStr + '|' + period] || '';
 }
 /* 単元開始日の確認。指定日がこのクラスの授業日でない場合は、次に授業がある日を提案する。
    年度外・基本時間割に枠がない場合も知らせる（自動配置の動作自体は変えない）。 */
@@ -917,14 +935,18 @@ function renderUnitStarts() {
   if (!schoolId) { box.innerHTML = '<p class="note">学校を登録すると、クラスごとの単元開始を指定できます。</p>'; return; }
   const starts = (core.unitStarts && core.unitStarts[schoolId] && core.unitStarts[schoolId][String(grade)]) || {};
   const hasBaseSlot = Object.values(core.base || {}).some(b => b && b.schoolId === schoolId && String(b.grade) === String(grade));
+  const sched = classUnitSchedule(schoolId, grade);
   box.innerHTML = (hasBaseSlot ? '' :
       '<p class="note">⚠ 基本時間割にこのクラスの枠がありません。開始日を指定しても週案に単元番号は出ません。先に基本時間割へこのクラスを入れてください。</p>') +
-    '<table><tr><th>単元</th><th>開始日（このクラスの最初の授業日）</th></tr>' +
-    planUnitList(grade).map(u => {
+    '<table class="unit-start-table"><tr><th>単元</th><th>開始日</th><th>授業日（<span class="lesson-chip diff">色付き</span>は基本の時間割と違う日）</th><th>時間数</th></tr>' +
+    sched.units.map((u, ui) => {
       const key = schoolId + '|' + grade + '|' + u.name;
-      const check = unitStartCheck(schoolId, grade, starts[u.name] || '');
+      const explicit = starts[u.name] || '';
+      const entries = sched.byUnit[ui] || [];
+      const autoStart = (!explicit && entries.length) ? entries[0].date : '';
+      const check = unitStartCheck(schoolId, grade, explicit);
       let noteHtml = '';
-      if (check.note && unitStartDismissed[key] !== (starts[u.name] || '')) {
+      if (check.note && unitStartDismissed[key] !== explicit) {
         noteHtml = '<div class="unit-start-note">' + esc(check.note);
         if (check.proposed) {
           const pd = parseDateStr(check.proposed);
@@ -935,9 +957,25 @@ function renderUnitStarts() {
         }
         noteHtml += '</div>';
       }
-      return '<tr><td>' + esc(u.name) + '（全' + u.lessons + '時間）</td>' +
-        '<td><input type="date" data-unit-start="' + esc(u.name) + '" value="' + esc(starts[u.name] || '') + '">' +
-        noteHtml + '</td></tr>';
+      const daysHtml = entries.length
+        ? entries.map(e => {
+            const d = parseDateStr(e.date);
+            return '<span class="lesson-chip' + (e.isBase ? '' : ' diff') + '"' +
+              (e.isBase ? '' : ' title="基本の時間割と違う日（週案で変更・追加した枠）"') + '>' +
+              numToCircled(e.lessonIdx) + ' ' + (d.getMonth() + 1) + '/' + d.getDate() +
+              '（' + DAYS[(d.getDay() + 6) % 7] + '）' + e.period + '校時</span>';
+          }).join('')
+        : '<span class="small">—</span>';
+      return '<tr><td>' + esc(u.name) + '</td>' +
+        '<td><input type="date" data-unit-start="' + esc(u.name) + '" value="' + esc(explicit || autoStart) + '">' +
+        (autoStart ? '<div class="small">自動で入っています（変えると指定になります）</div>' : '') +
+        noteHtml + '</td>' +
+        '<td>' + daysHtml + '</td>' +
+        '<td><button type="button" class="unit-len-btn" data-unit-len="' + esc(u.name) + '|-1"' +
+          (u.lessons <= 1 ? ' disabled' : '') + ' title="このクラスだけ1時間減らす">－</button>' +
+          u.lessons + '時間' +
+          (u.lessons !== u.baseLessons ? '<div class="small">基本' + u.baseLessons + '時間</div>' : '') +
+          '<button type="button" class="unit-len-btn" data-unit-len="' + esc(u.name) + '|1" title="このクラスだけ1時間伸ばす">＋</button></td></tr>';
     }).join('') + '</table>';
   const setStart = (unit, value) => {
     core.unitStarts = core.unitStarts || {};
@@ -980,6 +1018,20 @@ function renderUnitStarts() {
       unitStartDismissed[key] = starts[unit] || '';
       renderUnitStarts();
     }
+  });
+  /* ＋－：このクラスだけ単元の時間数を伸ばす／減らす（基本に戻ったら記録を消す） */
+  box.querySelectorAll('[data-unit-len]').forEach(el => el.onclick = () => {
+    const [unit, delta] = el.dataset.unitLen.split('|');
+    const u = planUnitList(grade, schoolId).find(x => x.name === unit);
+    if (!u) return;
+    const next = Math.max(1, u.lessons + Number(delta));
+    core.unitLengths = core.unitLengths || {};
+    core.unitLengths[schoolId] = core.unitLengths[schoolId] || {};
+    core.unitLengths[schoolId][String(grade)] = core.unitLengths[schoolId][String(grade)] || {};
+    if (next === u.baseLessons) delete core.unitLengths[schoolId][String(grade)][unit];
+    else core.unitLengths[schoolId][String(grade)][unit] = next;
+    autoLabelCache = {};
+    cache(); setDirty(true); renderWeek();
   });
 }
 function periodTime(school, period) {
