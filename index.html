@@ -64,45 +64,55 @@
   .slot-mats select { max-width: 100%; }
   .plan-unit { border: 1px solid #ddd; border-radius: 8px; padding: 10px; margin: 10px 0; }
   .plan-lesson { border-top: 1px solid #eee; padding: 8px 0; }
-  #weekTable tr.lunch-row th, #weekTable tr.lunch-row td { background: #fff8e1; font-weight: bold; }
-  #weekTable th .dow { font-size: 1.05em; }
-  #weekTable th .date-big { font-size: 1.45em; font-weight: bold; white-space: nowrap; line-height: 1.15; }
-  #weekTable tr.memo-row td { background: #fffdf5; }
-  #weekTable textarea.day-memo { width: 100%; min-height: 62px; box-sizing: border-box; }
+  .week-table tr.lunch-row th, .week-table tr.lunch-row td { background: #fff8e1; font-weight: bold; }
+  .week-table th .dow { font-size: 1.05em; }
+  .week-table th .date-big { font-size: 1.45em; font-weight: bold; white-space: nowrap; line-height: 1.15; }
+  .week-table tr.memo-row td { background: #fffdf5; }
+  .week-table textarea.day-memo { width: 100%; min-height: 62px; box-sizing: border-box; }
+  .slot-head { display: flex; flex-wrap: wrap; gap: 4px; }
+  .slot-head select { min-width: 0; padding: 4px; }
+  .slot-head .slot-school { flex: 1 1 90px; font-weight: bold; }
+  .slot-sub { margin: 2px 0; }
+  .slot-memo { width: 100%; margin-top: 4px; box-sizing: border-box; }
+  .print-range { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  #printArea { display: none; }
   /* 左辺はファイルに綴じるため左余白を広めに */
   @page { size: A4 portrait; margin: 6mm 7mm 6mm 19mm; }
   @media print {
     .banner, .noprint, .savebar, .modal-bg, #endedScreen,
-    #tab-settings, #tab-base, #tab-progress, #tab-ai, #tab-materials, #tab-plan, #todayBox { display: none !important; }
+    #tab-week, #tab-settings, #tab-base, #tab-progress, #tab-ai, #tab-materials, #tab-plan, #todayBox { display: none !important; }
     body { background: #fff; }
     main { max-width: none; margin: 0; padding: 0; }
     section { border: none; padding: 0; margin: 0; }
-    #tab-week { display: block !important; }
-    #tab-week h2 { font-size: 14pt; margin: 0 0 3mm; }
-    #weekTable { table-layout: fixed; width: 100%; height: 272mm; }
-    #weekTable th, #weekTable td { padding: 1.5mm; font-size: 9.5pt; line-height: 1.35; overflow: hidden; }
-    #weekTable tr:first-child th { height: 12mm; }
-    #weekTable th .dow { font-size: 11pt; }
-    #weekTable th .date-big { font-size: 16pt; }
+    #printArea { display: block; }
+    .print-page { height: 284mm; overflow: hidden; page-break-after: always; break-after: page; }
+    .print-page:last-child { page-break-after: auto; break-after: auto; }
+    .print-page h2 { font-size: 14pt; margin: 0 0 3mm; }
+    .week-table { table-layout: fixed; width: 100%; height: 272mm; }
+    .week-table th, .week-table td { padding: 1.5mm; font-size: 9.5pt; line-height: 1.35; overflow: hidden; }
+    .week-table tr:first-child th { height: 12mm; }
+    .week-table th .dow { font-size: 11pt; }
+    .week-table th .date-big { font-size: 16pt; }
     /* 予定行は印刷では空欄（手書き用） */
-    #weekTable tr.event-row td, #weekTable tr.event-row th { height: 13mm; }
-    #weekTable tr.event-row input { display: none !important; }
-    #weekTable tr.lunch-row th, #weekTable tr.lunch-row td { height: 9mm; }
+    .week-table tr.event-row td, .week-table tr.event-row th { height: 13mm; }
+    .week-table tr.event-row input { display: none !important; }
+    .week-table tr.period-row { height: 33.5mm; }
+    .week-table tr.lunch-row th, .week-table tr.lunch-row td { height: 9mm; }
     /* 放課後・メモは6校時の下に日ごとの行 */
-    #weekTable tr.memo-row th, #weekTable tr.memo-row td { height: 36mm; }
-    #weekTable textarea.day-memo { display: none !important; }
+    .week-table tr.memo-row th, .week-table tr.memo-row td { height: 36mm; }
+    .week-table textarea.day-memo { display: none !important; }
     .print-day-memo { height: 32mm; padding: 0 1mm; font-size: 10pt;
       line-height: 8mm; white-space: pre-wrap; word-break: break-word; overflow: hidden;
       background: repeating-linear-gradient(to bottom, transparent 0, transparent calc(8mm - 1px), #ccc calc(8mm - 1px), #ccc 8mm); }
-    #weekTable th:first-child { width: 14mm; }
-    td select, td button, td input[type=checkbox], td label { display: none !important; }
-    td .unit { border: none; padding: 0; font-size: 10pt; background: transparent; }
-    td.blank > * { display: none !important; }
+    .week-table th:first-child { width: 14mm; }
     .print-only { display: block; }
-    .print-goal { margin-top: 1mm; white-space: pre-wrap; word-break: break-word; }
-    .print-goal::before { content: "めあて："; font-weight: bold; }
-    .print-mats { margin-top: 1mm; white-space: pre-wrap; word-break: break-word; }
-    .print-mats::before { content: "教材："; font-weight: bold; }
+    /* 枠内印刷：学校 学年／時間（小さく）／単元番号と教材有／メモ用の空白（枠なし） */
+    .week-table .print-slot { display: flex; flex-direction: column; height: 100%; }
+    .print-slot-head { font-weight: bold; font-size: 10.5pt; }
+    .print-slot-time { font-size: 8pt; color: #333; min-height: 3.5mm; }
+    .print-slot-unit { font-size: 10pt; min-height: 4.5mm; }
+    .print-mat-yes { font-weight: bold; border: 1px solid #333; border-radius: 2mm; padding: 0 1.5mm; font-size: 8.5pt; }
+    .print-memo-blank { flex: 1; }
   }
 </style>
 </head>
@@ -149,12 +159,21 @@
       <button data-term="1">1学期</button>
       <button data-term="2">2学期</button>
       <button data-term="3">3学期</button>
-      <button onclick="window.print()">週計画を印刷</button>
     </div>
-    <p class="note noprint">めあては週間表には表示しませんが、各枠に入力でき、印刷には表示されます。Unitは「Unit1ー①」の形で入力できます。空白と予定欄は印刷時に空欄になります（手書き用）。放課後・メモは6校時の下に日ごとに入力できます。空白は時数として数えます（単元が終わって次の単元まで空白でもOKです）。授業なしは時数外です。祝日・長期休みは自動で授業なしになります（枠の種類を変えれば例外にできます）。学校・学年はその週だけプルダウンで変えられます（基本時間割は変わりません）。教材も枠ごとに前もって指定できます。</p>
+    <div class="noprint print-range">
+      <span>週案の印刷：</span>
+      <button id="btnPrintOne">この週だけ印刷（1枚）</button>
+      <label>開始週 <select id="printFrom" class="nodirty" aria-label="印刷する開始週"></select></label>
+      <span>〜</span>
+      <label>終了週 <select id="printTo" class="nodirty" aria-label="印刷する終了週"></select></label>
+      <button id="btnPrintRange">指定した週を印刷</button>
+      <span class="small" id="printRangeInfo"></span>
+    </div>
+    <p class="note noprint">各枠は「学校・学年・授業／空白」「時間・印刷部数」「単元番号（Unit1ー①）」「教材指定と印刷ボタン」「メモ欄」の順です。めあては表示しません。印刷は1週1枚（A4）で、枠内は「学校・学年」「時間（小さく）」「単元番号と教材有（あるときのみ）」「メモ用の空白」になります。週案は開始週〜終了週を指定してまとめて印刷もできます。空白は時数として数えます（授業なしは時数外）。祝日・長期休みは自動で授業なしになります。学校・学年・授業／空白はその週だけプルダウンで変えられます（基本時間割は変わりません）。</p>
     <div id="todayBox"></div>
-    <div style="overflow-x:auto"><table id="weekTable"></table></div>
+    <div style="overflow-x:auto"><table id="weekTable" class="week-table"></table></div>
   </section>
+  <div id="printArea" aria-hidden="true"></div>
 
   <section id="tab-settings" hidden>
     <h2>設定（兼務校・人数・校時時刻・長期休み）</h2>
@@ -273,6 +292,8 @@ core.materialCategories = Array.isArray(core.materialCategories) && core.materia
   ? core.materialCategories : ['プリント','テスト','解答','ワークシート','その他'];
 migrateWeekMemos();
 let weekStart = mondayOf(new Date());
+let printRangeTouched = false;
+let printBuilt = false;
 let commonData = null;
 let isAdmin = false;
 let planGrade = '3';
@@ -552,9 +573,9 @@ document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
 });
 
 /* 週間・今日 */
-$('btnPrevWeek').onclick = () => { weekStart = addDays(weekStart, -7); renderWeek(); };
-$('btnThisWeek').onclick = () => { weekStart = mondayOf(new Date()); renderWeek(); };
-$('btnNextWeek').onclick = () => { weekStart = addDays(weekStart, 7); renderWeek(); };
+$('btnPrevWeek').onclick = () => { weekStart = addDays(weekStart, -7); printRangeTouched = false; renderWeek(); };
+$('btnThisWeek').onclick = () => { weekStart = mondayOf(new Date()); printRangeTouched = false; renderWeek(); };
+$('btnNextWeek').onclick = () => { weekStart = addDays(weekStart, 7); printRangeTouched = false; renderWeek(); };
 
 /* WEEKNAV-START 週移動（プルダウン・学期ボタン） */
 function schoolYearOf(d) { return d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1; }
@@ -609,16 +630,15 @@ function termFirstMonday(term, year) {
   return mondayOf(termBoundaries(year)[term]);
 }
 /* WEEKNAV-END */
-function renderWeekNav() {
-  const sel = $('weekSelect');
-  if (!sel) return;
+function weekOptionsHtml(extraMondays) {
   const year = listYear();
   const weeks = weeksOfSchoolYear(year);
-  const curKey = fmtDate(weekStart);
-  let html = '', group = null;
-  if (!weeks.some(w => fmtDate(w) === curKey)) {
-    html += '<option value="' + curKey + '">' + weekOptionLabel(weekStart, schoolYearOf(weekStart)) + '（表示中）</option>';
-  }
+  let html = '';
+  (extraMondays || []).forEach(w => {
+    if (!weeks.some(x => fmtDate(x) === fmtDate(w)))
+      html += '<option value="' + fmtDate(w) + '">' + weekOptionLabel(w, schoolYearOf(w)) + '（表示中）</option>';
+  });
+  let group = null;
   weeks.forEach(w => {
     const g = termLabelForDate(addDays(w, 2), year);
     if (g !== group) {
@@ -629,15 +649,69 @@ function renderWeekNav() {
     html += '<option value="' + fmtDate(w) + '">' + weekOptionLabel(w, year) + '</option>';
   });
   if (group !== null) html += '</optgroup>';
-  sel.innerHTML = html;
-  sel.value = curKey;
+  return html;
 }
+function renderWeekNav() {
+  const sel = $('weekSelect');
+  if (!sel) return;
+  sel.innerHTML = weekOptionsHtml([weekStart]);
+  sel.value = fmtDate(weekStart);
+  renderPrintRange();
+}
+function printRangeDates() {
+  let from = parseDateStr($('printFrom').value) || weekStart;
+  let to = parseDateStr($('printTo').value) || weekStart;
+  from = mondayOf(from); to = mondayOf(to);
+  if (to < from) { const t = from; from = to; to = t; }
+  return { from, to, count: Math.round((to - from) / (7 * 86400000)) + 1 };
+}
+function renderPrintRange() {
+  const fromSel = $('printFrom'), toSel = $('printTo');
+  if (!fromSel || !toSel) return;
+  const prevFrom = printRangeTouched ? fromSel.value : '';
+  const prevTo = printRangeTouched ? toSel.value : '';
+  const extras = [weekStart];
+  if (prevFrom) extras.push(parseDateStr(prevFrom));
+  if (prevTo) extras.push(parseDateStr(prevTo));
+  const html = weekOptionsHtml(extras.filter(Boolean));
+  fromSel.innerHTML = html;
+  toSel.innerHTML = html;
+  fromSel.value = prevFrom || fmtDate(weekStart);
+  toSel.value = prevTo || fmtDate(weekStart);
+  const r = printRangeDates();
+  $('printRangeInfo').textContent = r.count + '週分（' + r.count + '枚）';
+}
+function buildPrintArea(from, to) {
+  if (to < from) { const t = from; from = to; to = t; }
+  let html = '';
+  for (let w = mondayOf(from); w <= mondayOf(to); w = addDays(w, 7)) {
+    html += '<div class="print-page"><h2>週間予定 <span class="small">' +
+      fmtDate(w) + ' 〜 ' + fmtDate(addDays(w, 4)) + '</span></h2>' +
+      '<table class="week-table">' + weekTableHtml(w) + '</table></div>';
+  }
+  $('printArea').innerHTML = html;
+  printBuilt = true;
+}
+function printWeeks(from, to) {
+  buildPrintArea(from, to);
+  window.print();
+}
+$('btnPrintOne').onclick = () => printWeeks(weekStart, weekStart);
+$('btnPrintRange').onclick = () => {
+  const r = printRangeDates();
+  printWeeks(r.from, r.to);
+};
+$('printFrom').onchange = () => { printRangeTouched = true; renderPrintRange(); };
+$('printTo').onchange = () => { printRangeTouched = true; renderPrintRange(); };
+window.addEventListener('beforeprint', () => { if (!printBuilt) buildPrintArea(weekStart, weekStart); });
+window.addEventListener('afterprint', () => { $('printArea').innerHTML = ''; printBuilt = false; });
 $('weekSelect').onchange = () => {
   const d = parseDateStr($('weekSelect').value);
-  if (d) { weekStart = mondayOf(d); renderWeek(); }
+  if (d) { weekStart = mondayOf(d); printRangeTouched = false; renderWeek(); }
 };
 document.querySelectorAll('[data-term]').forEach(b => b.onclick = () => {
   weekStart = termFirstMonday(Number(b.dataset.term), listYear());
+  printRangeTouched = false;
   renderWeek();
 });
 
@@ -668,10 +742,8 @@ function periodTime(school, period) {
   const end = t.end || (t.start ? addMinutes(t.start, 45) : '');
   return (t.start || '') + (end ? '–' + end : '');
 }
-function renderWeek() {
-  const dates = [0,1,2,3,4].map(i => addDays(weekStart, i));
-  $('weekLabel').textContent = fmtDate(dates[0]) + ' 〜 ' + fmtDate(dates[4]);
-  renderWeekNav();
+function weekTableHtml(start) {
+  const dates = [0,1,2,3,4].map(i => addDays(start, i));
   const todayStr = fmtDate(new Date());
   let html = '<tr><th>校時</th>' + dates.map((d,i) => {
     const ds = fmtDate(d), hol = holidayName(ds);
@@ -684,56 +756,64 @@ function renderWeek() {
     return '<td><input class="unit" data-event="' + ds + '" value="' + esc(core.events[ds] || '') + '" placeholder="出張・年休・行事など"></td>';
   }).join('') + '</tr>';
   for (let p = 1; p <= 6; p++) {
-    html += '<tr><th>' + p + '校時</th>';
+    html += '<tr class="period-row"><th>' + p + '校時</th>';
     dates.forEach((d, i) => {
       const ds = fmtDate(d), s = slotFor(ds, i, p), school = schoolById(s.schoolId);
       const doneKey = ds + '|' + p, done = !!core.done[doneKey];
+      const copies = school ? (Number(school.headcounts && school.headcounts[s.grade]) || 0) + (Number(school.spare) || 0) : 0;
+      const time = school ? periodTime(school, p) : '';
+      const mats = (s.type === 'lesson' || s.type === 'blank') ? slotMaterials(s) : [];
+      const noneLabel = holidayName(ds) || breakName(ds, s.schoolId) || '授業なし';
       html += '<td class="' + (s.type === 'none' ? 'none' : s.type === 'blank' ? 'blank' : '') + (ds === todayStr ? ' today' : '') + '">';
-      if (s.type !== 'none' && school) {
-        const copies = (Number(school.headcounts && school.headcounts[s.grade]) || 0) + (Number(school.spare) || 0);
-        html += '<div class="slot-title">' + esc(school.name) + ' ' + esc(s.grade) + '年</div>';
-        const t = periodTime(school, p);
-        if (t) html += '<div class="small">' + esc(t) + '</div>';
-        if (copies) html += '<div class="small">印刷 ' + copies + '部</div>';
-      } else if (s.type === 'none') {
-        html += '<div>' + (holidayName(ds) || breakName(ds, s.schoolId) || '授業なし') + '</div>';
-      }
-      if (s.type === 'lesson') {
-        html += '<input class="unit" data-unit="' + ds + '|' + s.key + '" value="' + esc(s.unit) + '" placeholder="Unit1ー①">';
-        html += '<input class="unit noprint" data-goal="' + ds + '|' + s.key + '" value="' + esc(s.goal) + '" placeholder="めあて（印刷に表示）">';
-        if (s.goal) html += '<div class="print-only print-goal">' + esc(s.goal) + '</div>';
-        html += '<label class="small"><input type="checkbox" data-done="' + doneKey + '" data-school="' + esc(s.schoolId) + '" data-grade="' + esc(s.grade) + '" data-slot-type="lesson"' + (done ? ' checked' : '') + '> 実施済み</label>';
-      }
-      if (s.type === 'blank') {
-        html += '<input class="unit" data-memo="' + ds + '|' + s.key + '" value="' + esc(s.memo) + '" placeholder="別活動メモ（画面のみ）">';
-        html += '<label class="small"><input type="checkbox" data-done="' + doneKey + '" data-school="' + esc(s.schoolId) + '" data-grade="' + esc(s.grade) + '" data-slot-type="blank"' + (done ? ' checked' : '') + '> 実施済み（空白も時数として数えます）</label>';
-      }
-      if (s.type === 'lesson' || s.type === 'blank') {
-        const mats = slotMaterials(s);
-        const copies = school ? (Number(school.headcounts && school.headcounts[s.grade]) || 0) + (Number(school.spare) || 0) : 0;
-        if (mats.length) {
-          html += '<div class="slot-mats noprint">' + mats.map(m =>
-            '<span class="mat-chip">' + esc(m.title) + (copies ? '（' + copies + '部）' : '') +
-            ' <button type="button" data-open-mat="' + esc(m.id) + '" title="開く／印刷">開く</button>' +
-            (m.fromPlan ? '' : '<button type="button" data-remove-mat="' + ds + '|' + s.key + '|' + esc(m.id) + '" title="この枠から外す">×</button>') +
-            '</span>').join('') + '</div>';
-          html += '<div class="print-only print-mats">' + mats.map(m => esc(m.title) + (copies ? '（' + copies + '部）' : '')).join('、') + '</div>';
-        }
-        html += '<div class="slot-mats noprint"><select class="nodirty" data-mat-pick="' + ds + '|' + s.key + '">' +
-          '<option value="">教材を指定…</option>' +
-          allMaterials().map(m => '<option value="' + esc(m.id) + '">' + esc(m.title) + '（' + esc(m.category || '') + '・' + esc(materialGradeLabel(m)) + '）</option>').join('') +
-          '</select></div>';
-      }
-      html += '<div class="noprint"><select data-slot-school="' + ds + '|' + s.key + '" aria-label="この週だけ学校を変更">' +
+      /* 画面：学校 学年 授業or空白／時間 印刷部数（小さく）／単元番号／教材指定と印刷ボタン／メモ欄（めあてなし） */
+      html += '<div class="slot-screen noprint">';
+      html += '<div class="slot-head"><select class="slot-school" data-slot-school="' + ds + '|' + s.key + '" aria-label="この週だけ学校を変更">' +
         '<option value="">（なし）</option>' +
         core.schools.map(sc => '<option value="' + esc(sc.id) + '"' + (s.schoolId === sc.id ? ' selected' : '') + '>' + esc(sc.name || '(学校名未入力)') + '</option>').join('') +
-        '</select> <select data-slot-grade="' + ds + '|' + s.key + '" aria-label="この週だけ学年を変更">' +
+        '</select><select data-slot-grade="' + ds + '|' + s.key + '" aria-label="この週だけ学年を変更">' +
         [3,4,5,6].map(g => '<option value="' + g + '"' + (String(s.grade) === String(g) ? ' selected' : '') + '>' + g + '年</option>').join('') +
-        '</select> <select data-type="' + ds + '|' + s.key + '">' +
+        '</select><select data-type="' + ds + '|' + s.key + '" aria-label="授業・空白・授業なし">' +
         ['lesson:授業','blank:空白','none:授業なし'].map(o => {
           const v = o.split(':')[0];
           return '<option value="' + v + '"' + (s.type === v ? ' selected' : '') + '>' + o.split(':')[1] + '</option>';
         }).join('') + '</select></div>';
+      if (s.type === 'none') {
+        html += '<div class="small slot-sub">' + esc(noneLabel) + '</div>';
+      } else if (school) {
+        html += '<div class="small slot-sub">' + (time ? esc(time) + '　' : '') +
+          (copies ? '印刷 ' + copies + '部' : '印刷部数未設定') + '</div>';
+        if (s.type === 'lesson')
+          html += '<input class="unit" data-unit="' + ds + '|' + s.key + '" value="' + esc(s.unit) + '" placeholder="Unit1ー①">';
+        if (mats.length) {
+          html += '<div class="slot-mats">' + mats.map(m =>
+            '<span class="mat-chip">' + esc(m.title) +
+            ' <button type="button" data-open-mat="' + esc(m.id) + '" title="教材を開いて印刷">' +
+            (copies ? '印刷（' + copies + '部）' : '開く') + '</button>' +
+            (m.fromPlan ? '' : '<button type="button" data-remove-mat="' + ds + '|' + s.key + '|' + esc(m.id) + '" title="この枠から外す">×</button>') +
+            '</span>').join('') + '</div>';
+        }
+        html += '<div class="slot-mats"><select class="nodirty" data-mat-pick="' + ds + '|' + s.key + '">' +
+          '<option value="">教材を指定…</option>' +
+          allMaterials().map(m => '<option value="' + esc(m.id) + '">' + esc(m.title) + '（' + esc(m.category || '') + '・' + esc(materialGradeLabel(m)) + '）</option>').join('') +
+          '</select></div>';
+        html += '<input class="slot-memo" data-memo="' + ds + '|' + s.key + '" value="' + esc(s.memo) + '" placeholder="メモ">';
+        html += '<label class="small"><input type="checkbox" data-done="' + doneKey + '" data-school="' + esc(s.schoolId) + '" data-grade="' + esc(s.grade) + '" data-slot-type="' + s.type + '"' + (done ? ' checked' : '') + '> 実施済み' +
+          (s.type === 'blank' ? '（空白も時数として数えます）' : '') + '</label>';
+      }
+      html += '</div>';
+      /* 印刷：学校 学年／時間（小さく）／単元番号と教材有（あるときのみ）／メモ用の空白（枠なし） */
+      html += '<div class="print-only print-slot">';
+      if (s.type !== 'none' && school) {
+        html += '<div class="print-slot-head">' + esc(school.name) + ' ' + esc(s.grade) + '年</div>';
+        html += '<div class="print-slot-time">' + esc(time) + '</div>';
+        html += '<div class="print-slot-unit">' +
+          esc(s.type === 'blank' ? '空白' : (s.unit || '')) +
+          (mats.length ? ' <span class="print-mat-yes">教材有</span>' : '') + '</div>';
+      } else {
+        if (school) html += '<div class="print-slot-head">' + esc(school.name) + ' ' + esc(s.grade) + '年</div>';
+        html += '<div class="print-slot-unit">' + esc(noneLabel) + '</div>';
+      }
+      html += '<div class="print-memo-blank"></div></div>';
       html += '</td>';
     });
     html += '</tr>';
@@ -749,6 +829,13 @@ function renderWeek() {
     return '<td><textarea class="day-memo" data-day-memo="' + ds + '" placeholder="放課後にすること、メモなど">' + esc(memo) + '</textarea>' +
       '<div class="print-only print-day-memo">' + esc(memo) + '</div></td>';
   }).join('') + '</tr>';
+  return html;
+}
+function renderWeek() {
+  const dates = [0,1,2,3,4].map(i => addDays(weekStart, i));
+  $('weekLabel').textContent = fmtDate(dates[0]) + ' 〜 ' + fmtDate(dates[4]);
+  renderWeekNav();
+  const html = weekTableHtml(weekStart);
   $('weekTable').innerHTML = html;
   $('weekTable').querySelectorAll('[data-day-memo]').forEach(el => el.oninput = () => {
     core.dayMemos = core.dayMemos || {};
@@ -760,7 +847,6 @@ function renderWeek() {
   });
   $('weekTable').querySelectorAll('[data-event]').forEach(el => el.onchange = () => { core.events[el.dataset.event] = el.value; cache(); });
   $('weekTable').querySelectorAll('[data-unit]').forEach(el => el.onchange = () => { const a = el.dataset.unit.split('|'); setOverride(a[0], a[1], { unit: el.value }); });
-  $('weekTable').querySelectorAll('[data-goal]').forEach(el => el.onchange = () => { const a = el.dataset.goal.split('|'); setOverride(a[0], a[1], { goal: el.value }); renderWeek(); });
   $('weekTable').querySelectorAll('[data-memo]').forEach(el => el.onchange = () => { const a = el.dataset.memo.split('|'); setOverride(a[0], a[1], { memo: el.value }); });
   $('weekTable').querySelectorAll('[data-type]').forEach(el => el.onchange = () => {
     const a = el.dataset.type.split('|');
