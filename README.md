@@ -1,4 +1,4 @@
-# english-teacher-hub（教員用サイト）
+# EDU STOCK（英語授業・教員用）
 
 児童用サイト（english-class-hub）とは完全に別の、先生専用サイトの画面置き場です。
 
