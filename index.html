@@ -42,11 +42,17 @@
   .day-panel th { width: 74px; text-align: center; white-space: nowrap; }
   .day-panel tr.dp-lunch th, .day-panel tr.dp-lunch td { background: #fff8e1; height: 26px; }
   .day-panel .dp-event { color: #1a3fd6; font-weight: bold; }
-  .confirm-bar { display: flex; flex-wrap: nowrap; justify-content: flex-end; gap: 8px; align-items: center; margin: 10px 0;
-    background: #fff8e1; border: 1px solid #e0a800; border-radius: 8px; padding: 8px 10px; }
-  .confirm-bar .btn-confirm { background: #2e7d32; color: #fff; border: 1px solid #2e7d32; border-radius: 8px;
-    font-weight: bold; padding: 10px 18px; font-size: 1em; margin: 0; }
-  .confirm-bar .btn-unconfirm { margin: 0; }
+  .confirm-bar { margin: 8px 0; background: #fff8e1; border: 1px solid #e0a800; border-radius: 8px;
+    padding: 6px 8px; font-size: 0.82em; line-height: 1.35; }
+  .confirm-main { display: flex; flex-wrap: nowrap; justify-content: flex-end; gap: 6px; align-items: center; white-space: nowrap; }
+  .confirm-main .confirm-note { color: #555; overflow: hidden; text-overflow: ellipsis; }
+  .confirm-bar .btn-confirm { background: #2e7d32; color: #fff; border: 1px solid #2e7d32; border-radius: 7px;
+    font-weight: bold; padding: 5px 14px; font-size: 1em; margin: 0; white-space: nowrap; }
+  .confirm-bar .btn-unconfirm { margin: 0; padding: 5px 10px; font-size: 1em; white-space: nowrap; }
+  .unconfirmed-line { margin-top: 4px; text-align: right; color: #7a4d00; }
+  .unconfirmed-line button { padding: 1px 7px; margin: 1px 0 1px 4px; font-size: 0.95em; border-radius: 999px;
+    background: #fff; border: 1px solid #e0a800; white-space: nowrap; }
+  .unconfirmed-line button.current { background: #ffe1b3; font-weight: bold; }
   @media (max-width: 900px) {
     .layout { flex-direction: column; }
     .sidebar { position: static; flex: none; width: 100%; padding: 6px; }
@@ -124,10 +130,13 @@
   .mat-warn { background: #fff3cd; border: 2px solid #e0a800; border-radius: 8px; padding: 8px 10px; margin: 6px 0; font-weight: bold; color: #7a4d00; }
   .unit-start-note { background: #fff3cd; border: 1px solid #e0a800; border-radius: 8px; padding: 8px 10px; margin: 6px 0; color: #7a4d00; }
   .unit-start-note button { margin: 6px 8px 0 0; padding: 4px 16px; font-weight: bold; cursor: pointer; }
-  .unit-start-table td { vertical-align: top; }
-  .lesson-chip { display: inline-block; background: #eef4ff; border: 1px solid #b9d2f5; border-radius: 999px; padding: 1px 8px; margin: 1px 2px 1px 0; font-size: 0.85em; white-space: nowrap; }
+  .unit-start-table th, .unit-start-table td { vertical-align: middle; padding: 3px 5px; font-size: 0.88em; line-height: 1.35; }
+  .unit-start-table input[type=date] { padding: 2px 4px; }
+  .unit-start-auto { color: #555; font-size: 0.9em; margin-left: 4px; white-space: nowrap; }
+  .unit-len-cell { white-space: nowrap; }
+  .lesson-chip { display: inline-block; background: #eef4ff; border: 1px solid #b9d2f5; border-radius: 999px; padding: 0 6px; margin: 1px 2px 1px 0; font-size: 0.92em; white-space: nowrap; }
   .lesson-chip.diff { background: #ffe1b3; border-color: #e0a800; font-weight: bold; }
-  .unit-len-btn { padding: 2px 10px; margin: 0 2px; font-weight: bold; }
+  .unit-len-btn { padding: 1px 8px; margin: 0 0 0 3px; font-weight: bold; }
   .mat-card.needs-input { border: 2px solid #e0a800; background: #fffdf2; }
   .slot-mats { margin-top: 4px; }
   .slot-mats select { max-width: 100%; }
@@ -285,7 +294,7 @@
     <div class="confirm-bar noprint" id="confirmBarBottom"></div>
     <div class="noprint">
       <h3>クラスごとの単元開始</h3>
-      <p class="note">学校・学年ごとに、単元の開始日を1つ入れると、それ以降の単元は週案（基本時間割とその週の変更）に合わせて自動で入ります。開始日を変えると、その単元から指定し直せます（空欄に戻すと自動に戻ります）。授業日のうち、基本の時間割と違う日（週案で変更・追加した枠）は色を変えて表示します。＋－で、そのクラスだけ単元の時間数を伸ばしたり減らしたりできます。空白・授業なし・祝日・休み（振休・学級閉鎖など）は進みません。枠に手で書いた単元番号が優先されます。変更後は右下の「学校Googleへ保存」を押してください。</p>
+      <p class="note">開始日を1つ入れると以降は自動（空欄で自動に戻る）。色付きは基本と違う日。＋－はこのクラスだけ。変更後は左下の「学校Googleへ保存」。</p>
       <div class="grid">
         <label>学校<select id="unitStartSchool" class="nodirty"></select></label>
         <label>学年<select id="unitStartGrade" class="nodirty"><option value="3">3年</option><option value="4">4年</option><option value="5">5年</option><option value="6">6年</option></select></label>
@@ -312,7 +321,7 @@
     <div id="breaksBox"></div>
     <button id="btnAddBreak">休みを追加</button>
     <datalist id="breakNames"><option value="冬休み"></option><option value="夏休み"></option><option value="春休み"></option><option value="振休"></option><option value="学級閉鎖"></option><option value="学年閉鎖"></option><option value="学校閉庁日"></option><option value="臨時休校"></option></datalist>
-    <p class="note">校時時刻は開始を入れると終了が自動で45分後になります（終了は手動で直すこともできます）。変更したら右下の「学校Googleへ保存」を押してください。人数は印刷部数（人数＋予備）に使います。</p>
+    <p class="note">校時時刻は開始を入れると終了が自動で45分後になります（終了は手動で直すこともできます）。変更したら左下の「学校Googleへ保存」を押してください。人数は印刷部数（人数＋予備）に使います。</p>
   </section>
 
   <section id="tab-base" hidden>
@@ -333,7 +342,7 @@
 
   <section id="tab-materials" class="noprint" hidden>
     <h2>教材（PDF・Word・Googleドキュメントなど）</h2>
-    <p class="note">ファイルは学校Google側（Driveの「教員用サイト教材」フォルダ）に保存され、GitHubには入りません。テスト・解答は「自分だけ」にしてください。Word・Excel・PowerPoint・Googleドキュメント／スプレッドシート／スライドは、可能なものはPDFに変換して保存します（変換できないものは原本のまま保存し、その旨を表示します）。1ファイル10MBまでです。ファイルを入れると、ファイル名と本文（読める範囲）からカテゴリーと学年を自動判別してあらかじめ入れます（判別はこの端末の中だけで行い、外部へは送りません。登録前に手で直せます。Unit／授業は自動では付けません。判別できなかったカテゴリー・学年は注意が出るので、指定してから登録してください）。登録後と、一覧で名前・カテゴリー・学年を直した後は、右下の「学校Googleへ保存」も押してください。</p>
+    <p class="note">ファイルは学校Google側（Driveの「教員用サイト教材」フォルダ）に保存され、GitHubには入りません。テスト・解答は「自分だけ」にしてください。Word・Excel・PowerPoint・Googleドキュメント／スプレッドシート／スライドは、可能なものはPDFに変換して保存します（変換できないものは原本のまま保存し、その旨を表示します）。1ファイル10MBまでです。ファイルを入れると、ファイル名と本文（読める範囲）からカテゴリーと学年を自動判別してあらかじめ入れます（判別はこの端末の中だけで行い、外部へは送りません。登録前に手で直せます。Unit／授業は自動では付けません。判別できなかったカテゴリー・学年は注意が出るので、指定してから登録してください）。登録後と、一覧で名前・カテゴリー・学年を直した後は、左下の「学校Googleへ保存」も押してください。</p>
     <div class="dropzone" id="dropZone">ここに教材ファイルをドラッグ＆ドロップ<br><span class="small">または</span><br><input type="file" id="matFileInput" multiple class="nodirty"></div>
     <div id="pendingBox"></div>
     <h3>リンクで登録</h3>
@@ -353,7 +362,7 @@
     <div class="grid"><label>新しいカテゴリー<input id="newCategory" class="nodirty" placeholder="例：掲示物"></label><button id="btnAddCategory">カテゴリーを追加</button></div>
     <p class="small" id="categoryList"></p>
     <h3>教材一覧</h3>
-    <p class="note">名前・カテゴリー・学年は一覧で直接直せます。学年は複数選べます（例：3・4年。どれも選ばないと全学年です）。共通教材は管理者だけ直せます。直した後は右下の「学校Googleへ保存」を押してください。</p>
+    <p class="note">名前・カテゴリー・学年は一覧で直接直せます。学年は複数選べます（例：3・4年。どれも選ばないと全学年です）。共通教材は管理者だけ直せます。直した後は左下の「学校Googleへ保存」を押してください。</p>
     <div class="grid">
       <label>ワード検索<input id="matSearch" class="nodirty" placeholder="タイトル・Unitなど"></label>
       <label>カテゴリー<select id="matFilterCategory" class="nodirty"></select></label>
@@ -365,7 +374,7 @@
 
   <section id="tab-plan" class="noprint" hidden>
     <h2>年間計画・単元計画</h2>
-    <p class="note">単元計画（各時間のめあて・時数）は、子供サイトと同じスプレッドシート【年間】外国語単元計画3〜6年から読み取ります。3・4年は1学期Unit1〜4（Unit1のみ2時間）、2学期Unit5〜7、3学期Unit8・9です。スプレッドシート上で変更したら、「学校Googleから読み込む」か下のボタンで読み直すとサイトにも反映されます。共通データのため、サイト側で直した内容の保存は管理者だけです。各時間に付けた教材は、読み直しても残ります。変更後は右下の「学校Googleへ保存」を押してください。</p>
+    <p class="note">単元計画（各時間のめあて・時数）は、子供サイトと同じスプレッドシート【年間】外国語単元計画3〜6年から読み取ります。3・4年は1学期Unit1〜4（Unit1のみ2時間）、2学期Unit5〜7、3学期Unit8・9です。スプレッドシート上で変更したら、「学校Googleから読み込む」か下のボタンで読み直すとサイトにも反映されます。共通データのため、サイト側で直した内容の保存は管理者だけです。各時間に付けた教材は、読み直しても残ります。変更後は左下の「学校Googleへ保存」を押してください。</p>
     <div class="grid"><button id="btnReloadPlan">スプレッドシートから単元計画を読み直す</button><span class="small" id="planSyncStatus"></span></div>
     <h3>学年ごとの設定（Unit数・基本の単元時数）</h3>
     <div id="planConfigBox"></div>
@@ -1060,13 +1069,13 @@ function renderUnitStarts() {
         : '<span class="small">—</span>';
       return '<tr><td>' + esc(u.name) + '</td>' +
         '<td><input type="date" data-unit-start="' + esc(u.name) + '" value="' + esc(explicit || autoStart) + '">' +
-        (autoStart ? '<div class="small">自動で入っています（変えると指定になります）</div>' : '') +
+        (autoStart ? '<span class="unit-start-auto">自動入力済</span>' : '') +
         noteHtml + '</td>' +
         '<td>' + daysHtml + '</td>' +
-        '<td><button type="button" class="unit-len-btn" data-unit-len="' + esc(u.name) + '|-1"' +
-          (u.lessons <= 1 ? ' disabled' : '') + ' title="このクラスだけ1時間減らす">－</button>' +
-          u.lessons + '時間' +
-          (u.lessons !== u.baseLessons ? '<div class="small">基本' + u.baseLessons + '時間</div>' : '') +
+        '<td class="unit-len-cell">' + u.lessons + '時間' +
+          (u.lessons !== u.baseLessons ? '<span class="small">（基本' + u.baseLessons + '）</span>' : '') +
+          '<button type="button" class="unit-len-btn" data-unit-len="' + esc(u.name) + '|-1"' +
+            (u.lessons <= 1 ? ' disabled' : '') + ' title="このクラスだけ1時間減らす">－</button>' +
           '<button type="button" class="unit-len-btn" data-unit-len="' + esc(u.name) + '|1" title="このクラスだけ1時間伸ばす">＋</button></td></tr>';
     }).join('') + '</table>';
   const setStart = (unit, value) => {
@@ -1504,23 +1513,59 @@ function weekConfirmRows(start) {
   return rows;
 }
 let confirmBusy = false;
+function hasConfirmableSlot(start) {
+  for (let i = 0; i < 5; i++) {
+    const ds = fmtDate(addDays(start, i));
+    for (let p = 1; p <= 6; p++) {
+      const sl = slotFor(ds, i, p, true);
+      if (sl.type !== 'none' && schoolById(sl.schoolId)) return true;
+    }
+  }
+  return false;
+}
+function unconfirmedWeeksUntilToday() {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const confirmed = core.confirmedWeeks || {};
+  const year = schoolYearOf(today);
+  return weeksOfSchoolYear(year).filter(w =>
+    w <= today && !confirmed[fmtDate(w)] &&
+    !['夏休み', '春休み'].includes(termLabelForDate(addDays(w, 2), year)) &&
+    hasConfirmableSlot(w));
+}
 function renderConfirmBars() {
   const ws = fmtDate(weekStart);
   const conf = (core.confirmedWeeks || {})[ws];
-  const html = conf
-    ? '<strong>この週は確定済みです</strong><span class="small">確定日時：' + esc(conf.at || '') + '／集計 ' + (conf.rows || 0) + '件（スプレッドシート「週案集計」）。変更するときは「確定を取り消す」でリセットしてから直してください。</span>' +
-      '<button type="button" class="btn-confirm" disabled>確定済み（保存済み）</button>' +
+  const mainHtml = conf
+    ? '<span class="confirm-note">' + esc(conf.at || '') + '／集計' + (conf.rows || 0) + '件・変更は確定取消から</span>' +
+      '<button type="button" class="btn-confirm" disabled>確定済</button>' +
       '<button type="button" class="btn-unconfirm" data-unconfirm-week="1"' + (confirmBusy ? ' disabled' : '') + '>' +
-      (confirmBusy ? '取り消し中…' : '確定を取り消す') + '</button>'
-    : '<strong>週案の確定</strong><span class="small">確定すると、この週の授業がスプレッドシート「週案集計」に書き込まれ、集計できるようになります。確定後はこの週の編集が止まります（取り消しでリセット可）。</span>' +
+      (confirmBusy ? '取消中…' : '確定取消') + '</button>'
+    : '<span class="confirm-note">集計へ書き込み・編集ロック（取消可）</span>' +
       '<button type="button" class="btn-confirm" data-confirm-week="1"' + (confirmBusy ? ' disabled' : '') + '>' +
-      (confirmBusy ? '確定中…' : 'この週を確定する') + '</button>';
+      (confirmBusy ? '確定中…' : '時程確定') + '</button>';
+  const unconfirmed = unconfirmedWeeksUntilToday();
+  const unconfirmedHtml = '<div class="unconfirmed-line">未確定（今日まで）' +
+    (unconfirmed.length
+      ? unconfirmed.map(w => {
+          const fri = addDays(w, 4), key = fmtDate(w);
+          return '<button type="button" data-unconfirmed-week="' + key + '"' +
+            (key === ws ? ' class="current"' : '') + ' title="' + key + 'の週へ">' +
+            (w.getMonth() + 1) + '/' + w.getDate() + '〜' + (fri.getMonth() + 1) + '/' + fri.getDate() + '</button>';
+        }).join('')
+      : '：なし') +
+    '</div>';
   ['confirmBarBottom'].forEach(id => {
     const bar = $(id);
     if (!bar) return;
-    bar.innerHTML = html;
+    bar.innerHTML = '<div class="confirm-main">' + mainHtml + '</div>' + unconfirmedHtml;
     bar.querySelectorAll('[data-confirm-week]').forEach(el => el.onclick = () => confirmWeek(false));
     bar.querySelectorAll('[data-unconfirm-week]').forEach(el => el.onclick = () => confirmWeek(true));
+    bar.querySelectorAll('[data-unconfirmed-week]').forEach(el => el.onclick = () => {
+      weekStart = parseDateStr(el.dataset.unconfirmedWeek);
+      printRangeTouched = false;
+      renderWeek();
+    });
   });
 }
 async function confirmWeek(cancel) {
@@ -1715,7 +1760,7 @@ function renderConfirmAgg() {
   if (!box) return;
   if (!confirmRowsCache) { box.innerHTML = '<p class="note">「集計を読み込む」を押してください。</p>'; return; }
   const rows = confirmRowsCache;
-  if (!rows.length) { box.innerHTML = '<p class="note">確定済みの週はまだありません。週案の下の「この週を確定する」で確定してください。</p>'; return; }
+  if (!rows.length) { box.innerHTML = '<p class="note">確定済みの週はまだありません。週案の下の「時程確定」で確定してください。</p>'; return; }
   const emptyAgg = () => ({ t1: 0, t2: 0, t3: 0, total: 0, done: 0 });
   const byClass = {}, byGrade = {};
   rows.forEach(r => {
@@ -2355,7 +2400,7 @@ async function registerPending() {
     } catch(e) { status.textContent = '登録失敗: ' + e.message; return; }
   }
   renderMaterials();
-  log('教材を登録しました。右下の「学校Googleへ保存」も押してください。');
+  log('教材を登録しました。左下の「学校Googleへ保存」も押してください。');
 }
 async function deleteMaterial(id) {
   const m = materialById(id);
@@ -2823,7 +2868,7 @@ function renderPlan() {
     $('linkAllGrades').checked = false; $('linkAutoNote').textContent = ''; updateLinkWarn();
     linkTouched.category = false; linkTouched.grades = false;
     renderMaterials(); renderWeek();
-    log('リンク教材を登録しました。右下の「学校Googleへ保存」も押してください。');
+    log('リンク教材を登録しました。左下の「学校Googleへ保存」も押してください。');
   };
   $('planGrade').onchange = e => { planGrade = e.target.value; $('newUnitLessons').value = planGradeConfig(planGrade).lessonsPerUnit; renderPlan(); };
   $('btnReloadPlan').onclick = async () => {
