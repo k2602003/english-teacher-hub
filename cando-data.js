@@ -1,5 +1,5 @@
-// Can-doリスト（2026-12-22受領 R9___can_do.xlsx。R9年度版を今年度も使用。6年の旭地域→真庭市落合地域、旭の魅力→落合地域の魅力に置換）
-window.LATEST_CANDO_VERSION = "2026-12-22-r9";
+// Can-doリスト（2026-12-22受領 R9___can_do-bd596a67.xlsx。R9年度版を今年度も使用。旭地域→真庭市落合地域、旭の魅力→落合地域の魅力に置換）
+window.LATEST_CANDO_VERSION = "2026-12-22-r9b";
 window.LATEST_CANDO = {
  "3年": {
   "学期末の言語活動": {
@@ -46,12 +46,12 @@ window.LATEST_CANDO = {
   "Unit8": {
    "聞くこと": "身の回りのものの言い方や、ある物が何かを尋ねるやり取りを聞き、外国語の音声に慣れ親しむ。",
    "話すこと［やり取り］": "身の回りのものの言い方や、ある物が何かを尋ねたり、答えたりすることができる。",
-   "主な言語材料": "Why do you like ～? We have～. What do you do～? I usually ～. You can～. 年中行事・季節など"
+   "主な言語材料": "What’s this? Hint, please. It's a ～. That's right."
   },
   "Unit9": {
    "聞くこと": "絵本などの短い話を聞いて、外国語の音声に慣れ親しむ。",
    "読むこと": "絵本の中の短い表現を教員や友達と一緒に読むことができる。",
-   "主な言語材料": "Who is your hero? My hero is～. Why is～ your hero? He/She is good at～."
+   "主な言語材料": "Are you ～? Yes, I am./No,I'm not. Who are you? I'm ～.Who am I？ Hint, please."
   }
  },
  "4年": {
