@@ -141,6 +141,43 @@ function deleteRows_(sh, match) {
   }
 }
 
+
+// 週案の確定：スプレッドシート「週案集計」に1授業1行で書き、集計できるようにする
+var WEEK_CONFIRM_HEADER = ['先生', '週開始', '日付', '曜日', '校時', '学校', '学年', '区分', 'Unit', '実施済み', '教材', 'メモ', '確定日時'];
+function weekConfirmSheet_() {
+  return ensureSheet_(spreadsheet_(), '週案集計', WEEK_CONFIRM_HEADER);
+}
+function confirmWeek_(email, weekStart, rows) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(weekStart)) throw new Error('bad_week_start');
+  if (rows.length > 100) throw new Error('too_many_rows');
+  var sh = weekConfirmSheet_();
+  deleteRows_(sh, function (row) {
+    return String(row[0]).toLowerCase() === email.toLowerCase() && String(row[1]) === weekStart;
+  });
+  if (!rows.length) return;
+  var now = new Date().toISOString();
+  var out = rows.map(function (r) {
+    var cells = (Array.isArray(r) ? r : []).slice(0, 11).map(function (v) {
+      return String(v == null ? '' : v).slice(0, 500);
+    });
+    while (cells.length < 11) cells.push('');
+    return [email].concat(cells, [now]);
+  });
+  sh.getRange(sh.getLastRow() + 1, 1, out.length, WEEK_CONFIRM_HEADER.length).setValues(out);
+}
+function weekConfirmStatus_(email, weekStart) {
+  var sh = weekConfirmSheet_();
+  var rows = sh.getDataRange().getValues();
+  var count = 0, at = '';
+  for (var i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]).toLowerCase() === email.toLowerCase() && String(rows[i][1]) === weekStart) {
+      count++;
+      if (String(rows[i][12]) > at) at = String(rows[i][12]);
+    }
+  }
+  return { weekStart: weekStart, count: count, confirmedAt: at };
+}
+
 function doGet(e) {
   var params = (e && e.parameter) || {};
   var action = params.action || 'ping';
@@ -169,6 +206,8 @@ function doGet(e) {
         var all = {};
         COMMON_KEYS.forEach(function (k) { all[k] = readCommon_(k); });
         result = { ok: true, action: action, value: all };
+      } else if (action === 'getWeekConfirm') {
+        result = { ok: true, action: action, value: weekConfirmStatus_(email, String(params.weekStart || '')) };
       } else if (action === 'getAnnualPlan') {
         result = { ok: true, action: action, value: annualPlan_() };
       } else if (action === 'getUploadStatus') {
@@ -214,6 +253,9 @@ function doPost(e) {
         writeTeacher_(email, tk, body.value);
         result = { ok: true, action: action, key: tk, revision: body.value && body.value.revision || null };
       }
+    } else if (action === 'confirmWeek') {
+      confirmWeek_(email, String(body.weekStart || ''), Array.isArray(body.rows) ? body.rows : []);
+      result = { ok: true, action: action };
     } else if (action === 'uploadMaterial') {
       try { uploadMaterial_(email, body); }
       catch (exUp) { setUploadStatus_(email, String(body.id || ''), { ok: false, error: String(exUp && exUp.message || exUp) }); }

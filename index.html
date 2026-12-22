@@ -8,7 +8,46 @@
   html, body { max-width: 100%; overflow-x: hidden; }
   body { font-family: sans-serif; margin: 0; color: #222; background: #f7f7f5; }
   .banner { position: sticky; top: 0; z-index: 10; background: #fff3cd; border-bottom: 2px solid #e0a800; padding: 10px 16px; font-weight: bold; }
-  main { max-width: 1280px; width: 100%; box-sizing: border-box; margin: 0 auto; padding: 16px 14px 120px; }
+  main { flex: 1 1 auto; min-width: 0; box-sizing: border-box; padding: 10px 14px 120px; }
+  .layout { display: flex; align-items: flex-start; max-width: 1500px; margin: 0 auto; }
+  .sidebar { flex: 0 0 210px; box-sizing: border-box; padding: 10px 6px 120px 10px; position: sticky; top: 52px; }
+  .side-head { background: linear-gradient(#5b9bd5,#2e75b6); color: #fff; font-weight: bold; text-align: center;
+    padding: 6px; border-radius: 6px 6px 0 0; margin-top: 14px; }
+  .side-head.green { background: linear-gradient(#8fd14f,#5aa32e); }
+  .sidebar nav { display: flex; flex-direction: column; background: #fff; border: 1px solid #ccc; border-top: none; }
+  .sidebar nav button { margin: 0; text-align: left; background: #fff; border: none; border-bottom: 1px solid #e3e3e3;
+    padding: 10px 12px; font-size: 0.98em; }
+  .sidebar nav button.active { background: #dcebf7; font-weight: bold; }
+  .sidebar .conn-wrap { background: #fff; border: 1px solid #ccc; border-top: none; padding: 8px; }
+  .sidebar .conn-wrap button { width: 100%; margin: 4px 0; }
+  .sidebar pre { font-size: 0.78em; padding: 8px; }
+  .mini-cal { background: #fff; border: 1px solid #ccc; padding: 6px; }
+  .mini-cal .mc-head { display: flex; align-items: center; justify-content: space-between; font-weight: bold; }
+  .mini-cal .mc-head button { margin: 0; padding: 2px 10px; }
+  .mini-cal table { width: 100%; }
+  .mini-cal th, .mini-cal td { border: none; text-align: center; padding: 3px 0; font-size: 0.88em; }
+  .mini-cal td.mc-day { cursor: pointer; border-radius: 4px; }
+  .mini-cal td.mc-day:hover { background: #dcebf7; }
+  .mini-cal td.mc-today { background: #f4b8c1; font-weight: bold; }
+  .mini-cal td.mc-week { background: #dcebf7; }
+  .mini-cal td.mc-holiday { color: #c00; }
+  .day-panels { display: flex; gap: 10px; flex-wrap: wrap; margin: 8px 0; }
+  .day-panel { flex: 1 1 320px; border: 1px solid #b9d2f5; border-radius: 8px; overflow: hidden; background: #fff; }
+  .day-panel .dp-head { background: linear-gradient(#dcebf7,#b9d2f5); font-weight: bold; padding: 6px 10px; }
+  .day-panel .dp-body { padding: 8px 10px; line-height: 1.55; }
+  .day-panel .dp-event { color: #1a3fd6; font-weight: bold; }
+  .confirm-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0;
+    background: #fff8e1; border: 1px solid #e0a800; border-radius: 8px; padding: 8px 10px; }
+  .confirm-bar .btn-confirm { background: #2e7d32; color: #fff; border: 1px solid #2e7d32; border-radius: 8px;
+    font-weight: bold; padding: 10px 18px; font-size: 1em; margin: 0; }
+  .confirm-bar .btn-unconfirm { margin: 0; }
+  @media (max-width: 900px) {
+    .layout { flex-direction: column; }
+    .sidebar { position: static; flex: none; width: 100%; padding: 6px; }
+    .sidebar nav { flex-direction: row; flex-wrap: wrap; }
+    .sidebar nav button { border-bottom: none; padding: 8px 10px; }
+    .mini-cal { display: none; }
+  }
   section { background: #fff; border: 1px solid #ddd; border-radius: 10px; padding: 14px; margin: 14px 0; box-sizing: border-box; max-width: 100%; }
   input, select, textarea { padding: 6px; box-sizing: border-box; max-width: 100%; }
   input[type=url], input[type=password] { width: 100%; }
@@ -131,7 +170,7 @@
   @page cando { size: A4 landscape; margin: 10mm; }
   @media print {
     .banner, .noprint, .savebar, .modal-bg, #endedScreen,
-    #tab-week, #tab-settings, #tab-base, #tab-progress, #tab-ai, #tab-materials, #tab-plan, #todayBox { display: none !important; }
+    #tab-week, #tab-settings, #tab-base, #tab-progress, #tab-ai, #tab-materials, #tab-plan, .sidebar, .day-panels { display: none !important; }
     body { background: #fff; }
     main { max-width: none; margin: 0; padding: 0; }
     section { border: none; padding: 0; margin: 0; }
@@ -176,11 +215,24 @@
 </head>
 <body>
 <div class="banner">⚠ このサイトには、児童・保護者・職員の個人データ（氏名・成績など）を入力しないでください。人数・進度など、個人が特定できない情報のみ登録してください。</div>
-<main>
-  <h1 class="noprint">教員用サイト</h1>
-  <p class="note noprint">児童用サイトとは別の先生専用サイトです。画面はGitHub Pages、実データは学校Google側（ドメイン限定Apps Script＋スプレッドシート）で保護します。読み取りはJSONP、保存はPOST＋読み戻し確認です。</p>
-
-  <section class="noprint">
+<div class="layout">
+<aside class="sidebar noprint">
+  <div class="mini-cal" id="miniCal"></div>
+  <div class="side-head">メインメニュー</div>
+  <nav>
+    <button data-tab="week" class="active">週間・今日</button>
+    <button data-tab="base">基本時間割</button>
+    <button data-tab="progress">進度</button>
+    <button data-tab="materials">教材</button>
+    <button data-tab="plan">年間計画・単元計画</button>
+  </nav>
+  <div class="side-head green">サブメニュー</div>
+  <nav>
+    <button data-tab="settings">設定</button>
+    <button data-tab="ai">AI貼り付け</button>
+  </nav>
+  <div class="side-head">接続・ログイン</div>
+  <div class="conn-wrap">
     <details class="conn" id="connBox">
     <summary>接続・ログイン確認（開く／閉じる）</summary>
     <label>Apps Script URL（…/exec）<input type="url" id="endpoint" placeholder="https://script.google.com/a/macros/…/exec"></label>
@@ -195,19 +247,13 @@
     <p class="note">URLと合言葉はこの端末の中だけに保存され、GitHubには送られません。保存後は読み戻して一致を確認します。</p>
     <pre id="log">未接続です。URLと合言葉を入れて「ログイン確認」を押してください。</pre>
     </details>
-  </section>
-
-  <nav class="noprint">
-    <button data-tab="week" class="active">週間・今日</button>
-    <button data-tab="settings">設定</button>
-    <button data-tab="base">基本時間割</button>
-    <button data-tab="progress">進度</button>
-    <button data-tab="materials">教材</button>
-    <button data-tab="plan">年間計画・単元計画</button>
-    <button data-tab="ai">AI貼り付け</button>
-  </nav>
+  </div>
+</aside>
+<main>
+  <h1 class="noprint" style="margin:4px 0">教員用サイト</h1>
 
   <section id="tab-week">
+    <div id="dayPanels" class="day-panels noprint"></div>
     <h2>週間予定 <span id="weekLabel" class="small"></span></h2>
     <div class="noprint">
       <button id="btnPrevWeek">前の週</button>
@@ -228,8 +274,9 @@
       <span class="small" id="printRangeInfo"></span>
     </div>
     <p class="note noprint">各枠は「学校・学年・授業／空白」「時間・印刷部数」「単元番号（Unit1ー①）」「教材指定と印刷ボタン」「メモ欄」の順です。めあては表示しません。印刷は1週1枚（A4）で、枠内は「学校・学年」「時間（小さく）」「単元番号と教材有（あるときのみ）」「メモ用の空白」になります。週案は開始週〜終了週を指定してまとめて印刷もできます。空白は時数として数えます（授業なしは時数外）。祝日と、設定した休み（長期休み・振休・学級閉鎖など）は自動で授業なしになります。学校・学年・授業／空白はその週だけプルダウンで変えられます（基本時間割は変わりません）。</p>
-    <div id="todayBox"></div>
+    <div class="confirm-bar noprint" id="confirmBarTop"></div>
     <div class="week-wrap"><table id="weekTable" class="week-table"></table></div>
+    <div class="confirm-bar noprint" id="confirmBarBottom"></div>
     <div class="noprint">
       <h3>クラスごとの単元開始</h3>
       <p class="note">学校・学年ごとに、単元の開始日を1つ入れると、それ以降の単元は週案（基本時間割とその週の変更）に合わせて自動で入ります。開始日を変えると、その単元から指定し直せます（空欄に戻すと自動に戻ります）。授業日のうち、基本の時間割と違う日（週案で変更・追加した枠）は色を変えて表示します。＋－で、そのクラスだけ単元の時間数を伸ばしたり減らしたりできます。空白・授業なし・祝日・休み（振休・学級閉鎖など）は進みません。枠に手で書いた単元番号が優先されます。変更後は右下の「学校Googleへ保存」を押してください。</p>
@@ -336,6 +383,7 @@
     <pre id="draft">下書きはここに表示されます。</pre>
   </section>
 </main>
+</div>
 <div class="savebar noprint">
   <span id="dirtyMsg">保存済み</span>
   <button id="btnSaveFloat">学校Googleへ保存</button>
@@ -365,6 +413,7 @@ let core = loadCache() || defaultCore();
 core.lunch = core.lunch || {};
 core.weekMemos = core.weekMemos || {};
 core.dayMemos = core.dayMemos || {};
+core.confirmedWeeks = core.confirmedWeeks || {};
 core.materials = Array.isArray(core.materials) ? core.materials : [];
 core.materialCategories = Array.isArray(core.materialCategories) && core.materialCategories.length
   ? core.materialCategories : ['プリント','テスト','解答','ワークシート','その他'];
@@ -429,12 +478,13 @@ window.addEventListener('beforeunload', e => {
 
 function defaultCore() {
   return { revision: 0, year: 2026, annualHours: { '3':35,'4':35,'5':70,'6':70 },
-    schools: [], breaks: [], base: {}, overrides: {}, done: {}, events: {}, lunch: {}, weekMemos: {}, dayMemos: {}, unitStarts: {}, unitLengths: {},
+    schools: [], breaks: [], base: {}, overrides: {}, done: {}, events: {}, lunch: {}, weekMemos: {}, dayMemos: {}, unitStarts: {}, unitLengths: {}, confirmedWeeks: {},
     materials: [], materialCategories: ['プリント','テスト','解答','ワークシート','その他'] };
 }
 /* 旧・週メモ（全幅欄）は消さずに、その週の月曜のメモ欄へ移す */
 function migrateWeekMemos() {
   core.dayMemos = core.dayMemos || {};
+core.confirmedWeeks = core.confirmedWeeks || {};
   Object.keys(core.weekMemos || {}).forEach(monday => {
     const old = String(core.weekMemos[monday] || '');
     if (!old) return;
@@ -673,8 +723,8 @@ $('btnFinishSave').onclick = async () => {
 $('btnResume').onclick = () => { $('endedScreen').hidden = true; };
 
 /* タブ */
-document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
-  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('active', x === b));
+document.querySelectorAll('.sidebar nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.sidebar nav button').forEach(x => x.classList.toggle('active', x === b));
   ['week','settings','base','progress','materials','plan','ai'].forEach(t => $('tab-'+t).hidden = t !== b.dataset.tab);
   renderAll();
 });
@@ -1282,6 +1332,7 @@ function renderWeek() {
   $('weekTable').innerHTML = html;
   $('weekTable').querySelectorAll('[data-day-memo]').forEach(el => el.oninput = () => {
     core.dayMemos = core.dayMemos || {};
+core.confirmedWeeks = core.confirmedWeeks || {};
     if (el.value) core.dayMemos[el.dataset.dayMemo] = el.value;
     else delete core.dayMemos[el.dataset.dayMemo];
     const printEl = el.parentElement.querySelector('.print-day-memo');
@@ -1341,20 +1392,173 @@ function renderWeek() {
     cache();
   });
   renderToday();
+  renderMiniCal();
+  renderConfirmBars();
+  lockConfirmedWeek();
+}
+/* 今日と次の授業日（土日・祝日・全校休みを飛ばす。金曜の次は月曜） */
+function isSchoolDay(date) {
+  const dayIdx = (date.getDay() + 6) % 7;
+  if (dayIdx > 4) return false;
+  const ds = fmtDate(date);
+  if (holidayName(ds)) return false;
+  const allBreak = (core.breaks || []).some(b => b.start && b.start <= ds && ds <= (b.end || b.start) && !b.schoolId && !b.grade);
+  return !allBreak;
+}
+function nextSchoolDay(from) {
+  for (let i = 1; i <= 21; i++) {
+    const d = addDays(from, i);
+    if (isSchoolDay(d)) return d;
+  }
+  return addDays(from, 1);
+}
+function dayPanelHtml(date, title) {
+  const ds = fmtDate(date), dayIdx = (date.getDay() + 6) % 7;
+  const head = title + ' ' + (date.getMonth() + 1) + '/' + date.getDate() + '（' + '月火水木金土日'[dayIdx] + '）';
+  let body = '';
+  const hol = holidayName(ds);
+  if (hol) body += '<div class="dp-event">' + esc(hol) + '</div>';
+  if (core.events[ds]) body += '<div class="dp-event">' + esc(core.events[ds]) + '</div>';
+  const lunch = schoolById((core.lunch || {})[dayIdx + 1]);
+  if (dayIdx <= 4 && lunch) body += '<div>給食：' + esc(lunch.name) + '</div>';
+  const items = [];
+  if (dayIdx <= 4) for (let p = 1; p <= 6; p++) {
+    const sl = slotFor(ds, dayIdx, p), school = schoolById(sl.schoolId);
+    if (sl.type === 'none' || !school) continue;
+    const matNames = slotMaterials(sl).map(m => m.title).join('、');
+    items.push(p + '校時 ' + periodTime(school, p) + ' ' + school.name + ' ' + sl.grade + '年' +
+      (sl.type === 'blank' ? ' 空白' : (sl.unit ? ' ' + sl.unit : '')) + (matNames ? ' 教材：' + matNames : ''));
+  }
+  body += items.length ? items.map(esc).join('<br>') : '授業枠はありません。';
+  if ((core.dayMemos || {})[ds]) body += '<div class="small">放課後・メモ：' + esc(core.dayMemos[ds]) + '</div>';
+  return '<div class="day-panel"><div class="dp-head">' + esc(head) + '</div><div class="dp-body">' + body + '</div></div>';
 }
 function renderToday() {
-  const now = new Date(), ds = fmtDate(now), dayIdx = (now.getDay()+6)%7;
-  if (dayIdx > 4) { $('todayBox').innerHTML = '<p class="note">今日（' + ds + '）は土日のため授業枠はありません。</p>'; return; }
-  const items = [];
-  for (let p = 1; p <= 6; p++) {
-    const s = slotFor(ds, dayIdx, p), school = schoolById(s.schoolId);
-    if (s.type === 'none' || !school) continue;
-    const matNames = slotMaterials(s).map(m => m.title).join('、');
-    items.push(p + '校時 ' + periodTime(school, p) + ' ' + school.name + ' ' + s.grade + '年' + (s.unit ? ' ' + s.unit : '') + (matNames ? ' 教材：' + matNames : ''));
+  const box = $('dayPanels');
+  if (!box) return;
+  const now = new Date();
+  box.innerHTML = dayPanelHtml(now, '今日の予定') + dayPanelHtml(nextSchoolDay(now), '次の授業日の予定');
+}
+/* 左メニューの小さいカレンダー */
+let miniCalMonth = null;
+function renderMiniCal() {
+  const box = $('miniCal');
+  if (!box) return;
+  const now = new Date();
+  if (!miniCalMonth) miniCalMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+  const y = miniCalMonth.getFullYear(), m = miniCalMonth.getMonth();
+  const first = new Date(y, m, 1);
+  const startOffset = (first.getDay() + 6) % 7;
+  const daysInMonth = new Date(y, m + 1, 0).getDate();
+  const todayDs = fmtDate(now);
+  const weekDs = [0,1,2,3,4].map(i => fmtDate(addDays(weekStart, i)));
+  let cells = '';
+  for (let i = 0; i < startOffset; i++) cells += '<td></td>';
+  for (let d = 1; d <= daysInMonth; d++) {
+    const date = new Date(y, m, d), ds = fmtDate(date);
+    const cls = ['mc-day'];
+    if (ds === todayDs) cls.push('mc-today');
+    else if (weekDs.includes(ds)) cls.push('mc-week');
+    if (holidayName(ds) || date.getDay() === 0) cls.push('mc-holiday');
+    cells += '<td class="' + cls.join(' ') + '" data-mc-day="' + ds + '">' + d + '</td>';
+    if ((startOffset + d) % 7 === 0 && d < daysInMonth) cells += '</tr><tr>';
   }
-  $('todayBox').innerHTML = '<p><strong>今日 ' + ds + '（' + DAYS[dayIdx] + '）</strong>' +
-    (core.events[ds] ? ' 予定: ' + esc(core.events[ds]) : '') + '<br>' +
-    (items.length ? items.map(esc).join('<br>') : '授業枠はありません。') + '</p>';
+  box.innerHTML = '<div class="mc-head"><button type="button" data-mc-nav="-1">◀</button>' +
+    '<span>' + y + '年 ' + (m + 1) + '月</span><button type="button" data-mc-nav="1">▶</button></div>' +
+    '<table><tr>' + '月火水木金土日'.split('').map(d => '<th>' + d + '</th>').join('') + '</tr><tr>' + cells + '</tr></table>';
+  box.querySelectorAll('[data-mc-nav]').forEach(el => el.onclick = () => {
+    miniCalMonth = new Date(y, m + Number(el.dataset.mcNav), 1);
+    renderMiniCal();
+  });
+  box.querySelectorAll('[data-mc-day]').forEach(el => el.onclick = () => {
+    weekStart = mondayOf(parseDateStr(el.dataset.mcDay));
+    printRangeTouched = false;
+    document.querySelector('.sidebar nav button[data-tab="week"]').click();
+  });
+}
+/* 週案の確定：確定した週をスプレッドシート「週案集計」へ書き、集計できるようにする */
+function weekConfirmRows(start) {
+  const rows = [];
+  for (let i = 0; i < 5; i++) {
+    const date = addDays(start, i), ds = fmtDate(date);
+    for (let p = 1; p <= 6; p++) {
+      const sl = slotFor(ds, i, p), school = schoolById(sl.schoolId);
+      if (sl.type === 'none' || !school) continue;
+      rows.push([fmtDate(start), ds, DAYS[i], p, school.name, String(sl.grade),
+        sl.type === 'blank' ? '空白' : '授業', sl.unit || '',
+        core.done[ds + '|' + p] ? '済' : '',
+        slotMaterials(sl).map(m => m.title).join('、'), sl.memo || '']);
+    }
+  }
+  return rows;
+}
+function renderConfirmBars() {
+  const ws = fmtDate(weekStart);
+  const conf = (core.confirmedWeeks || {})[ws];
+  const html = conf
+    ? '<strong>この週は確定済みです</strong><span class="small">確定日時：' + esc(conf.at || '') + '／集計 ' + (conf.rows || 0) + '件（スプレッドシート「週案集計」）</span>' +
+      '<button type="button" class="btn-confirm" data-confirm-week="1">集計を更新して再確定</button>' +
+      '<button type="button" class="btn-unconfirm" data-unconfirm-week="1">確定を取り消す</button>' +
+      '<span class="small">確定中は週案の編集ができません（実施済みチェックと教材印刷はできます）。</span>'
+    : '<strong>週案の確定</strong><span class="small">確定すると、この週の授業がスプレッドシート「週案集計」に書き込まれ、集計できるようになります。確定後はこの週の編集が止まります（取り消し可）。</span>' +
+      '<button type="button" class="btn-confirm" data-confirm-week="1">この週を確定する</button>';
+  ['confirmBarTop', 'confirmBarBottom'].forEach(id => {
+    const bar = $(id);
+    if (!bar) return;
+    bar.innerHTML = html;
+    bar.querySelectorAll('[data-confirm-week]').forEach(el => el.onclick = () => confirmWeek(false));
+    bar.querySelectorAll('[data-unconfirm-week]').forEach(el => el.onclick = () => confirmWeek(true));
+  });
+}
+async function confirmWeek(cancel) {
+  const ws = fmtDate(weekStart);
+  const rows = cancel ? [] : weekConfirmRows(weekStart);
+  if (!cancel && !rows.length) { log('この週には授業枠がないため、確定できません。'); return; }
+  log(cancel ? '確定を取り消し中…（集計からも消します）' : '週案を確定中…（スプレッドシート「週案集計」へ書き込みます）');
+  try {
+    await post({ action: 'confirmWeek', weekStart: ws, rows });
+    let verified = false;
+    for (let i = 0; i < 4; i++) {
+      await new Promise(r => setTimeout(r, 1500));
+      const d = await jsonp('getWeekConfirm', { weekStart: ws });
+      if (d.ok && d.value && d.value.count === rows.length) { verified = true; break; }
+      if (d && d.error === 'unknown_action') break;
+    }
+    if (!verified) {
+      log('確定を確認できませんでした。最新のCode.gsを貼り替えて新バージョンで再デプロイしてから、もう一度押してください。');
+      return;
+    }
+    core.confirmedWeeks = core.confirmedWeeks || {};
+    if (cancel) {
+      delete core.confirmedWeeks[ws];
+    } else {
+      /* 基本時間割を後で変えても確定週が動かないよう、枠をその週の指定として固定する */
+      for (let i = 0; i < 5; i++) {
+        const ds = fmtDate(addDays(weekStart, i));
+        for (let p = 1; p <= 6; p++) {
+          const sl = slotFor(ds, i, p);
+          setOverride(ds, (i + 1) + '-' + p, { schoolId: sl.schoolId || '', grade: sl.grade || '3', type: sl.type, unit: sl.unit || '' });
+        }
+      }
+      core.confirmedWeeks[ws] = { at: new Date().toLocaleString('ja-JP'), rows: rows.length };
+    }
+    cache();
+    renderWeek();
+    const saved = await saveCore();
+    log(cancel ? '確定を取り消しました。集計からも消えています。'
+      : '週案を確定しました。スプレッドシート「教員用サイト データ」の「週案集計」に' + rows.length + '件書き込みました。' +
+        (saved ? '' : '（サイト側データの保存は未確認です。右下の保存をもう一度押してください）'));
+  } catch (e) {
+    log('確定に失敗しました: ' + e.message);
+  }
+}
+function lockConfirmedWeek() {
+  const conf = (core.confirmedWeeks || {})[fmtDate(weekStart)];
+  if (!conf) return;
+  $('weekTable').querySelectorAll('input, select, textarea, button.unit-pick').forEach(el => {
+    if (el.hasAttribute('data-done')) return;
+    el.disabled = true;
+  });
 }
 
 /* 設定 */
