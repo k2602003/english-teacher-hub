@@ -21,7 +21,7 @@
   .sidebar nav { display: flex; flex-direction: column; background: #fff; border: 1px solid #ccc; border-top: none; }
   .sidebar nav button { margin: 0; text-align: left; background: #fff; border: none; border-bottom: 1px solid #e3e3e3;
     padding: 10px 12px; font-size: 0.98em; }
-  .sidebar nav button.active { background: #dcebf7; font-weight: bold; }
+  .sidebar nav button.active { background: #dcebf7; color: #17456b; font-weight: bold; }
   .sidebar .conn-wrap { background: #fff; border: 1px solid #ccc; border-top: none; padding: 8px; }
   .sidebar .conn-wrap button { width: 100%; margin: 4px 0; }
   .sidebar .conn-wrap .eye-btn { width: auto; flex: 0 0 auto; margin: 0; padding: 4px 6px; font-size: 0.85em; }
@@ -196,7 +196,7 @@
   #printArea { display: none; }
   /* 左辺はファイルに綴じるため左余白を広めに */
   @page { size: A4 portrait; margin: 4mm 6mm 4mm 19mm; }
-  @page cando { size: A4 landscape; margin: 10mm; }
+  @page cando { size: A4 landscape; margin: 8mm; }
   @media print {
     .banner, .noprint, .savebar, .modal-bg, #endedScreen,
     #tab-week, #tab-settings, #tab-base, #tab-progress, #tab-materials, #tab-plan, .sidebar, .day-panels { display: none !important; }
@@ -207,8 +207,11 @@
     .print-page { height: 258mm; overflow: hidden; page-break-after: always; break-after: page; }
     .cando-print-page { page: cando; page-break-after: always; break-after: page; }
     .cando-print-page:last-child { page-break-after: auto; break-after: auto; }
-    .cando-print-page h2 { font-size: 14pt; margin: 0 0 3mm; }
-    .cando-print-page .cando-table th, .cando-print-page .cando-table td { border: 0.75pt solid #333; font-size: 8pt; padding: 1.2mm; }
+    .cando-print-page h2 { font-size: 11pt; margin: 0 0 1.5mm; }
+    .cando-print-page .cando-table { table-layout: fixed; width: 100%; }
+    .cando-print-page .cando-table th, .cando-print-page .cando-table td { border: 0.75pt solid #333; font-size: 7pt; line-height: 1.28; padding: 0.65mm; word-break: break-word; }
+    .cando-print-page .cando-term th:first-child, .cando-print-page .cando-term td:first-child { width: 30mm; }
+    .cando-print-page .cando-units th:first-child, .cando-print-page .cando-units td:first-child { width: 16mm; }
     .print-page:last-child { page-break-after: auto; break-after: auto; }
     .print-page h2 { font-size: 14pt; line-height: 1.15; margin: 0 0 0.5mm; }
     .print-title-date { font-size: 17pt; font-weight: bold; }
@@ -1155,7 +1158,8 @@ function periodTime(school, period) {
   const t = school && school.periodTimes && school.periodTimes[period-1];
   if (!t || (!t.start && !t.end)) return '';
   const end = t.end || (t.start ? addMinutes(t.start, 45) : '');
-  return (t.start || '') + (end ? '–' + end : '');
+  const fmt = s => String(s || '').replace(/^0(\d:)/, '$1');
+  return fmt(t.start) + (end ? '–' + fmt(end) : '');
 }
 function weekTableHtml(start) {
   const dates = [0,1,2,3,4].map(i => addDays(start, i));
@@ -1324,6 +1328,7 @@ function applyUnitPick(ds, period, schoolId, grade, unitName, lessonIdx) {
   const yearEnd = (listYear() + 1) + '-03-31';
   const slots = sameClassLessonSlots(schoolId, grade, yearStart, yearEnd);
   const pos = slots.findIndex(x => x.date === ds && x.period === period);
+  if (pos < 0) return; /* 授業枠でない場所では何もしない */
   core.unitStarts = core.unitStarts || {};
   core.unitStarts[schoolId] = core.unitStarts[schoolId] || {};
   const starts = core.unitStarts[schoolId][String(grade)] = core.unitStarts[schoolId][String(grade)] || {};
@@ -2575,7 +2580,9 @@ function renderPlanConfig() {
       return '<tr><td>' + grade + '年</td>' +
         '<td><input type="number" min="1" max="30" style="width:70px" data-plan-unit-count="' + grade + '" value="' + cfg.unitCount + '"' + dis + '></td>' +
         '<td><input type="number" min="1" max="30" style="width:70px" data-plan-lessons-per="' + grade + '" value="' + cfg.lessonsPerUnit + '"' + dis + '></td>' +
-        '<td>' + units.length + 'Unit・全' + total + '時間' + (annual ? '（年間' + annual + '時間）' : '') + '</td>' +
+        '<td>' + (units.length ? units.length + 'Unit・全' + total + '時間'
+          : '未登録（基本 ' + cfg.unitCount + 'Unit・全' + (cfg.unitCount * cfg.lessonsPerUnit) + '時間）') +
+          (annual ? '（年間' + annual + '時間）' : '') + '</td>' +
         '<td><button data-plan-apply-units="' + grade + '"' + dis + '>Unit数をそろえる</button>' +
         '<button data-plan-apply-lessons="' + grade + '"' + dis + '>全Unitを基本時数にそろえる</button></td></tr>';
     }).join('') + '</table>' +
@@ -2680,12 +2687,12 @@ function candoTableHtml(data, grade) {
   const term = g['学期末の言語活動'];
   let html = '';
   if (term && typeof term === 'object') {
-    html += '<table class="cando-table"><tr><th>学期末の言語活動</th>' +
+    html += '<table class="cando-table cando-term"><tr><th>学期末の言語活動</th>' +
       ['1学期','2学期','3学期'].map(t => '<th>' + t + '</th>').join('') + '</tr><tr><td class="cando-unit">' +
       grade + '年</td>' + ['1学期','2学期','3学期'].map(t => '<td>' + esc(term[t] || '') + '</td>').join('') +
       '</tr></table>';
   }
-  html += '<div style="overflow-x:auto"><table class="cando-table"><tr><th>Unit</th>' +
+  html += '<div style="overflow-x:auto"><table class="cando-table cando-units"><tr><th>Unit</th>' +
     domains.map(d => '<th>' + esc(d) + '</th>').join('') + '</tr>' +
     units.map(u => '<tr><td class="cando-unit">' + esc(u) + '</td>' +
       domains.map(d => '<td>' + esc((g[u] && g[u][d]) || '') + '</td>').join('') + '</tr>').join('') +
@@ -2928,6 +2935,9 @@ function renderPlan() {
 $('btnLoadConfirmRows').onclick = loadConfirmRows;
 function renderAll() { renderWeek(); renderSettings(); renderBase(); renderProgress(); renderMaterials(); renderPlan(); }
 renderAll();
+/* 初期表示の描画で生じた内部データの補完は「未保存」にしない */
+savedSnapshot = coreSnapshot();
+setDirty(false);
 </script>
 </body>
 </html>
