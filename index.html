@@ -2699,9 +2699,19 @@ function candoTableHtml(data, grade) {
     '</table></div>';
   return html;
 }
-function printCando(grades) {
+/* 同梱の最新版（R9）より古い共通データで上書きされないようにする。
+   共通データ側に同等以上の _version がある場合だけそちらを使う。 */
+function candoSourceData() {
   const registered = commonLoaded && commonData && commonData.cando;
-  const data = registered || window.LATEST_CANDO;
+  const bundled = window.LATEST_CANDO;
+  if (registered && typeof registered === 'object' &&
+      String(registered._version || '') >= String(window.LATEST_CANDO_VERSION || '') &&
+      registered._version)
+    return registered;
+  return bundled || registered;
+}
+function printCando(grades) {
+  const data = candoSourceData();
   const pages = grades.map(grade => {
     const table = candoTableHtml(data, grade);
     return table ? '<div class="cando-print-page"><h2>Can-doリスト（' + grade + '年）</h2>' + table + '</div>' : '';
@@ -2714,14 +2724,13 @@ function printCando(grades) {
 function renderCando() {
   const box = $('candoBox');
   if (!box) return;
-  const registered = commonLoaded && commonData && commonData.cando;
-  const data = registered || window.LATEST_CANDO;
+  const data = candoSourceData();
   if (!candoGradeData(data, candoGrade)) {
     const html = candoHtml(data, 0);
     box.innerHTML = html || '<p class="note">Can-doリストはまだ登録されていません。</p>';
     return;
   }
-  box.innerHTML = (registered ? '' : '<p class="note">最新CanDoリスト（2026-12-18受領）を表示しています。</p>') +
+  box.innerHTML = '<p class="note">Can-doリスト（R9年度版・今年度も使用）を表示しています。</p>' +
     '<div class="grid cando-grade-btns">' +
     [3,4,5,6].map(g => '<button type="button" data-cando-grade="' + g + '"' +
       (String(g) === candoGrade ? ' class="active"' : '') + '>' + g + '年</button>').join('') +
