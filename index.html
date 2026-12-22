@@ -33,15 +33,22 @@
   .mini-cal td.mc-today { background: #f4b8c1; font-weight: bold; }
   .mini-cal td.mc-week { background: #dcebf7; }
   .mini-cal td.mc-holiday { color: #c00; }
-  .day-panels { display: flex; gap: 10px; flex-wrap: wrap; margin: 8px 0; }
-  .day-panel { flex: 1 1 320px; border: 1px solid #b9d2f5; border-radius: 8px; overflow: hidden; background: #fff; }
-  .day-panel .dp-head { background: linear-gradient(#dcebf7,#b9d2f5); font-weight: bold; padding: 6px 10px; }
+  .day-panels { display: flex; gap: 10px; flex-wrap: nowrap; margin: 8px 0; align-items: stretch; }
+  .day-panel { border: 1px solid #b9d2f5; border-radius: 8px; overflow: hidden; background: #fff; min-width: 0; }
+  .day-panel.dp-today { flex: 2 1 0; font-size: 1.06em; }
+  .day-panel.dp-next { flex: 1 1 0; font-size: 0.92em; }
+  .day-panel .dp-head { background: linear-gradient(#dcebf7,#b9d2f5); font-weight: bold; padding: 6px 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .day-panel .dp-body { padding: 0; }
   .day-panel table { width: 100%; table-layout: fixed; }
-  .day-panel th, .day-panel td { height: 30px; padding: 3px 8px; vertical-align: middle; overflow: hidden; }
-  .day-panel th { width: 74px; text-align: center; white-space: nowrap; }
-  .day-panel tr.dp-lunch th, .day-panel tr.dp-lunch td { background: #fff8e1; height: 26px; }
-  .day-panel .dp-event { color: #1a3fd6; font-weight: bold; }
+  .day-panel th, .day-panel td { height: 32px; padding: 3px 8px; vertical-align: middle; overflow: hidden; }
+  .day-panel th { width: 64px; text-align: center; white-space: nowrap; }
+  .day-panel td.dp-time { width: 104px; font-size: calc(1em - 2pt); color: #444; white-space: nowrap; }
+  .day-panel td.dp-main { white-space: nowrap; text-overflow: ellipsis; }
+  .day-panel .dp-mat { display: inline-block; background: #e8f5e9; border: 1px solid #81c784; border-radius: 999px;
+    padding: 0 7px; margin-left: 8px; font-size: 0.82em; font-weight: bold; color: #2e7d32; }
+  .day-panel .dp-memo { margin-left: 8px; color: #555; font-size: 0.9em; }
+  .day-panel tr.dp-lunch th, .day-panel tr.dp-lunch td { background: #fff8e1; height: 28px; }
+  .day-panel .dp-event { color: #1a3fd6; font-weight: bold; white-space: nowrap; text-overflow: ellipsis; }
   .confirm-bar { margin: 8px 0; background: #fff8e1; border: 1px solid #e0a800; border-radius: 8px;
     padding: 6px 8px; font-size: 0.82em; line-height: 1.35; }
   .confirm-main { display: flex; flex-wrap: nowrap; justify-content: flex-end; gap: 6px; align-items: center; white-space: nowrap; }
@@ -1429,35 +1436,51 @@ function nextSchoolDay(from) {
   }
   return addDays(from, 1);
 }
-function dayPanelHtml(date, title) {
+function dayPanelHtml(date, title, kind) {
   const ds = fmtDate(date), dayIdx = (date.getDay() + 6) % 7;
+  const isToday = kind === 'today';
   const head = title + ' ' + (date.getMonth() + 1) + '/' + date.getDate() + '（' + '月火水木金土日'[dayIdx] + '）';
   const hol = holidayName(ds);
   const eventText = [hol, core.events[ds] || ''].filter(Boolean).join('　');
-  let rows = '<tr><th>予定</th><td class="dp-event">' + esc(eventText) + '</td></tr>';
+  const span = isToday ? ' colspan="2"' : '';
+  let rows = '<tr><th>予定</th><td class="dp-event"' + span + '>' + esc(eventText) + '</td></tr>';
   const lunch = schoolById((core.lunch || {})[dayIdx + 1]);
   for (let p = 1; p <= 6; p++) {
     if (p === 5)
-      rows += '<tr class="dp-lunch"><th>給食</th><td>' + (dayIdx <= 4 && lunch ? esc(lunch.name) : '') + '</td></tr>';
-    let cell = '';
+      rows += '<tr class="dp-lunch"><th>給食</th><td' + span + '>' + (dayIdx <= 4 && lunch ? esc(lunch.name) : '') + '</td></tr>';
+    let time = '', main = '', mainText = '';
     if (dayIdx <= 4) {
       const sl = slotFor(ds, dayIdx, p), school = schoolById(sl.schoolId);
       if (sl.type !== 'none' && school) {
-        const matNames = slotMaterials(sl).map(m => m.title).join('、');
-        cell = periodTime(school, p) + ' ' + school.name + ' ' + sl.grade + '年' +
-          (sl.type === 'blank' ? ' 空白' : (sl.unit ? ' ' + sl.unit : '')) + (matNames ? ' 教材：' + matNames : '');
+        const detail = sl.type === 'blank' ? (sl.memo || '空白') : (sl.unit || '');
+        mainText = school.name + ' ' + sl.grade + '年' + (detail ? '　' + detail : '');
+        main = esc(mainText);
+        if (isToday) {
+          time = periodTime(school, p);
+          if (slotMaterials(sl).length) {
+            main += '<span class="dp-mat">教材有</span>';
+            mainText += ' 教材有';
+          }
+          if (sl.type !== 'blank' && sl.memo) {
+            main += '<span class="dp-memo">メモ：' + esc(sl.memo) + '</span>';
+            mainText += ' メモ：' + sl.memo;
+          }
+        }
       }
     }
-    rows += '<tr><th>' + p + '校時</th><td>' + esc(cell) + '</td></tr>';
+    rows += '<tr><th>' + p + '校時</th>' +
+      (isToday ? '<td class="dp-time">' + esc(time) + '</td>' : '') +
+      '<td class="dp-main" title="' + esc(mainText) + '">' + main + '</td></tr>';
   }
-  rows += '<tr><th>放課後</th><td>' + esc((core.dayMemos || {})[ds] || '') + '</td></tr>';
-  return '<div class="day-panel"><div class="dp-head">' + esc(head) + '</div><div class="dp-body"><table>' + rows + '</table></div></div>';
+  rows += '<tr><th>放課後</th><td class="dp-main"' + span + '>' + esc((core.dayMemos || {})[ds] || '') + '</td></tr>';
+  return '<div class="day-panel ' + (isToday ? 'dp-today' : 'dp-next') + '"><div class="dp-head">' + esc(head) +
+    '</div><div class="dp-body"><table>' + rows + '</table></div></div>';
 }
 function renderToday() {
   const box = $('dayPanels');
   if (!box) return;
   const now = new Date();
-  box.innerHTML = dayPanelHtml(now, '今日の予定') + dayPanelHtml(nextSchoolDay(now), '次の授業日の予定');
+  box.innerHTML = dayPanelHtml(now, '今日の予定', 'today') + dayPanelHtml(nextSchoolDay(now), '次の授業の予定', 'next');
 }
 /* 左メニューの小さいカレンダー */
 let miniCalMonth = null;
