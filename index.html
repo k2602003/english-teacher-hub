@@ -170,7 +170,7 @@
   @page cando { size: A4 landscape; margin: 10mm; }
   @media print {
     .banner, .noprint, .savebar, .modal-bg, #endedScreen,
-    #tab-week, #tab-settings, #tab-base, #tab-progress, #tab-ai, #tab-materials, #tab-plan, .sidebar, .day-panels { display: none !important; }
+    #tab-week, #tab-settings, #tab-base, #tab-progress, #tab-materials, #tab-plan, .sidebar, .day-panels { display: none !important; }
     body { background: #fff; }
     main { max-width: none; margin: 0; padding: 0; }
     section { border: none; padding: 0; margin: 0; }
@@ -229,7 +229,6 @@
   <div class="side-head green">サブメニュー</div>
   <nav>
     <button data-tab="settings">設定</button>
-    <button data-tab="ai">AI貼り付け</button>
   </nav>
   <div class="side-head">接続・ログイン</div>
   <div class="conn-wrap">
@@ -375,13 +374,6 @@
     <div id="planBox"></div>
   </section>
 
-  <section id="tab-ai" class="noprint" hidden>
-    <h2>AIで作ったものの貼り付け・取り込み（下書き確認）</h2>
-    <p class="note">問題・ルーブリック英語版などは Gemini / ChatGPT / Muse で作り、ここに貼り付けます。まず下書きとして表示し、確認・修正してから反映します（サイト内での自動生成はしません）。</p>
-    <textarea id="paste" placeholder="ここに貼り付け"></textarea>
-    <div><button id="btnDraft">下書きとして表示</button></div>
-    <pre id="draft">下書きはここに表示されます。</pre>
-  </section>
 </main>
 </div>
 <div class="savebar noprint">
@@ -725,7 +717,7 @@ $('btnResume').onclick = () => { $('endedScreen').hidden = true; };
 /* タブ */
 document.querySelectorAll('.sidebar nav button').forEach(b => b.onclick = () => {
   document.querySelectorAll('.sidebar nav button').forEach(x => x.classList.toggle('active', x === b));
-  ['week','settings','base','progress','materials','plan','ai'].forEach(t => $('tab-'+t).hidden = t !== b.dataset.tab);
+  ['week','settings','base','progress','materials','plan'].forEach(t => $('tab-'+t).hidden = t !== b.dataset.tab);
   renderAll();
 });
 
@@ -2767,13 +2759,6 @@ function renderPlan() {
     setDirty(true); renderPlan();
   };
 })();
-
-$('btnDraft').onclick = () => {
-  const v = $('paste').value;
-  const lines = v.split(/\r?\n/).filter(l => l.trim() !== '');
-  $('draft').textContent = lines.length === 0 ? '貼り付け内容が空です。' :
-    '下書き（' + lines.length + '行）— 確認・修正してから反映します。\n\n' + v;
-};
 
 function renderAll() { renderWeek(); renderSettings(); renderBase(); renderProgress(); renderMaterials(); renderPlan(); }
 renderAll();
