@@ -945,7 +945,8 @@ function planUnitList(grade, schoolId) {
     : { unitCount: (grade <= 4 ? 9 : 8), lessonsPerUnit: (grade <= 4 ? 4 : 8) };
   const base = units.length
     ? units.map(u => ({ name: u.name, lessons: Math.max(1, (u.lessons || []).length || 1) }))
-    : Array.from({ length: cfg.unitCount }, (_, i) => ({ name: 'Unit' + (i + 1), lessons: cfg.lessonsPerUnit }));
+    : planBasicHours(grade, cfg.unitCount, cfg.lessonsPerUnit)
+        .map((lessons, i) => ({ name: 'Unit' + (i + 1), lessons }));
   /* クラスごとに＋－で変えた時間数（core.unitLengths）を反映する */
   const lens = schoolId && core.unitLengths && core.unitLengths[schoolId] && core.unitLengths[schoolId][String(grade)];
   return base.map(u => {
@@ -2532,6 +2533,12 @@ async function printMaterial(id, copies) {
 }
 const PLAN_DEFAULTS = { '3': { unitCount: 9, lessonsPerUnit: 4 }, '4': { unitCount: 9, lessonsPerUnit: 4 },
   '5': { unitCount: 8, lessonsPerUnit: 8 }, '6': { unitCount: 8, lessonsPerUnit: 8 } };
+/* 3・4年の基本時数（2026-12-22 単元計画シート反映分。3年=31時間、4年=32時間） */
+const PLAN_BASIC_HOURS = { '3': [2,3,4,4,4,3,4,4,3], '4': [3,3,3,3,4,3,5,4,4] };
+function planBasicHours(grade, unitCount, lessonsPerUnit) {
+  const hours = PLAN_BASIC_HOURS[String(grade)];
+  return Array.from({ length: unitCount }, (_, i) => (hours && hours[i]) || lessonsPerUnit);
+}
 function planGradeConfig(grade) {
   const g = planData().grades[String(grade)];
   const cfg = (g && g.config) || {};
@@ -2554,7 +2561,8 @@ function ensurePlanDefaults() {
     if (g && (g.config || (Array.isArray(g.units) && g.units.length))) return;
     const d = PLAN_DEFAULTS[String(grade)];
     data.grades[String(grade)] = { config: { unitCount: d.unitCount, lessonsPerUnit: d.lessonsPerUnit },
-      units: Array.from({ length: d.unitCount }, (_, i) => makeUnit('Unit' + (i + 1), d.lessonsPerUnit)) };
+      units: planBasicHours(grade, d.unitCount, d.lessonsPerUnit)
+        .map((lessons, i) => makeUnit('Unit' + (i + 1), lessons)) };
     changed = true;
   });
   return changed;
@@ -2581,7 +2589,8 @@ function renderPlanConfig() {
         '<td><input type="number" min="1" max="30" style="width:70px" data-plan-unit-count="' + grade + '" value="' + cfg.unitCount + '"' + dis + '></td>' +
         '<td><input type="number" min="1" max="30" style="width:70px" data-plan-lessons-per="' + grade + '" value="' + cfg.lessonsPerUnit + '"' + dis + '></td>' +
         '<td>' + (units.length ? units.length + 'Unit・全' + total + '時間'
-          : '未登録（基本 ' + cfg.unitCount + 'Unit・全' + (cfg.unitCount * cfg.lessonsPerUnit) + '時間）') +
+          : '未登録（基本 ' + cfg.unitCount + 'Unit・全' +
+            planBasicHours(grade, cfg.unitCount, cfg.lessonsPerUnit).reduce((a, b) => a + b, 0) + '時間）') +
           (annual ? '（年間' + annual + '時間）' : '') + '</td>' +
         '<td><button data-plan-apply-units="' + grade + '"' + dis + '>Unit数をそろえる</button>' +
         '<button data-plan-apply-lessons="' + grade + '"' + dis + '>全Unitを基本時数にそろえる</button></td></tr>';
