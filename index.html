@@ -45,7 +45,7 @@
   .day-panel table { width: 100%; table-layout: fixed; }
   .day-panel th, .day-panel td { height: 32px; padding: 3px 8px; vertical-align: middle; overflow: hidden; }
   .day-panel th { width: 64px; text-align: center; white-space: nowrap; }
-  .day-panel td.dp-time { width: 104px; font-size: calc(1em - 2pt); color: #444; white-space: nowrap; }
+  .day-panel td.dp-time { width: 46px; padding-left: 6px; padding-right: 0; font-size: calc(1em - 2pt); color: #444; white-space: nowrap; }
   .day-panel td.dp-main { white-space: nowrap; text-overflow: ellipsis; }
   .day-panel .dp-mat { display: inline-block; background: #e8f5e9; border: 1px solid #81c784; border-radius: 999px;
     padding: 0 7px; margin-left: 8px; font-size: 0.82em; font-weight: bold; color: #2e7d32; }
@@ -1464,7 +1464,7 @@ function dayPanelHtml(date, title, kind) {
         mainText = school.name + ' ' + sl.grade + '年' + (detail ? '　' + detail : '');
         main = esc(mainText);
         if (isToday) {
-          time = periodTime(school, p);
+          time = periodTime(school, p).split('–')[0];
           if (slotMaterials(sl).length) {
             main += '<span class="dp-mat">教材有</span>';
             mainText += ' 教材有';
