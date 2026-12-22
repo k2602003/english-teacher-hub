@@ -1,5 +1,5 @@
-// Can-doリスト（2026-12-22受領 R9___can_do-376eaccc.xlsx。R9年度版を今年度も使用。旧地名は真庭市落合地域表記に統一）
-window.LATEST_CANDO_VERSION = "2026-12-22-r9c";
+// Can-doリスト（2026-12-22受領 R9_Can-doリスト_最終修正版.xlsx。R9年度版を今年度も使用。旧地名は真庭市落合地域表記に統一）
+window.LATEST_CANDO_VERSION = "2026-12-22-r9d";
 window.LATEST_CANDO = {
  "3年": {
   "学期末の言語活動": {
