@@ -36,7 +36,11 @@
   .day-panels { display: flex; gap: 10px; flex-wrap: wrap; margin: 8px 0; }
   .day-panel { flex: 1 1 320px; border: 1px solid #b9d2f5; border-radius: 8px; overflow: hidden; background: #fff; }
   .day-panel .dp-head { background: linear-gradient(#dcebf7,#b9d2f5); font-weight: bold; padding: 6px 10px; }
-  .day-panel .dp-body { padding: 8px 10px; line-height: 1.55; }
+  .day-panel .dp-body { padding: 0; }
+  .day-panel table { width: 100%; table-layout: fixed; }
+  .day-panel th, .day-panel td { height: 30px; padding: 3px 8px; vertical-align: middle; overflow: hidden; }
+  .day-panel th { width: 74px; text-align: center; white-space: nowrap; }
+  .day-panel tr.dp-lunch th, .day-panel tr.dp-lunch td { background: #fff8e1; height: 26px; }
   .day-panel .dp-event { color: #1a3fd6; font-weight: bold; }
   .confirm-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0;
     background: #fff8e1; border: 1px solid #e0a800; border-radius: 8px; padding: 8px 10px; }
@@ -1409,23 +1413,26 @@ function nextSchoolDay(from) {
 function dayPanelHtml(date, title) {
   const ds = fmtDate(date), dayIdx = (date.getDay() + 6) % 7;
   const head = title + ' ' + (date.getMonth() + 1) + '/' + date.getDate() + '（' + '月火水木金土日'[dayIdx] + '）';
-  let body = '';
   const hol = holidayName(ds);
-  if (hol) body += '<div class="dp-event">' + esc(hol) + '</div>';
-  if (core.events[ds]) body += '<div class="dp-event">' + esc(core.events[ds]) + '</div>';
+  const eventText = [hol, core.events[ds] || ''].filter(Boolean).join('　');
+  let rows = '<tr><th>予定</th><td class="dp-event">' + esc(eventText) + '</td></tr>';
   const lunch = schoolById((core.lunch || {})[dayIdx + 1]);
-  if (dayIdx <= 4 && lunch) body += '<div>給食：' + esc(lunch.name) + '</div>';
-  const items = [];
-  if (dayIdx <= 4) for (let p = 1; p <= 6; p++) {
-    const sl = slotFor(ds, dayIdx, p), school = schoolById(sl.schoolId);
-    if (sl.type === 'none' || !school) continue;
-    const matNames = slotMaterials(sl).map(m => m.title).join('、');
-    items.push(p + '校時 ' + periodTime(school, p) + ' ' + school.name + ' ' + sl.grade + '年' +
-      (sl.type === 'blank' ? ' 空白' : (sl.unit ? ' ' + sl.unit : '')) + (matNames ? ' 教材：' + matNames : ''));
+  for (let p = 1; p <= 6; p++) {
+    if (p === 5)
+      rows += '<tr class="dp-lunch"><th>給食</th><td>' + (dayIdx <= 4 && lunch ? esc(lunch.name) : '') + '</td></tr>';
+    let cell = '';
+    if (dayIdx <= 4) {
+      const sl = slotFor(ds, dayIdx, p), school = schoolById(sl.schoolId);
+      if (sl.type !== 'none' && school) {
+        const matNames = slotMaterials(sl).map(m => m.title).join('、');
+        cell = periodTime(school, p) + ' ' + school.name + ' ' + sl.grade + '年' +
+          (sl.type === 'blank' ? ' 空白' : (sl.unit ? ' ' + sl.unit : '')) + (matNames ? ' 教材：' + matNames : '');
+      }
+    }
+    rows += '<tr><th>' + p + '校時</th><td>' + esc(cell) + '</td></tr>';
   }
-  body += items.length ? items.map(esc).join('<br>') : '授業枠はありません。';
-  if ((core.dayMemos || {})[ds]) body += '<div class="small">放課後・メモ：' + esc(core.dayMemos[ds]) + '</div>';
-  return '<div class="day-panel"><div class="dp-head">' + esc(head) + '</div><div class="dp-body">' + body + '</div></div>';
+  rows += '<tr><th>放課後</th><td>' + esc((core.dayMemos || {})[ds] || '') + '</td></tr>';
+  return '<div class="day-panel"><div class="dp-head">' + esc(head) + '</div><div class="dp-body"><table>' + rows + '</table></div></div>';
 }
 function renderToday() {
   const box = $('dayPanels');
