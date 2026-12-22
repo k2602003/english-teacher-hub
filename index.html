@@ -1482,7 +1482,10 @@ function dayPanelHtml(date, title, kind) {
   }
   rows += '<tr><th>放課後</th><td class="dp-main"' + span + '>' + esc((core.dayMemos || {})[ds] || '') + '</td></tr>';
   return '<div class="day-panel ' + (isToday ? 'dp-today' : 'dp-next') + '"><div class="dp-head">' + esc(head) +
-    '</div><div class="dp-body"><table>' + rows + '</table></div></div>';
+    '</div><div class="dp-body"><table>' +
+    (isToday ? '<colgroup><col style="width:80px"><col style="width:52px"><col></colgroup>'
+             : '<colgroup><col style="width:80px"><col></colgroup>') +
+    rows + '</table></div></div>';
 }
 function renderToday() {
   const box = $('dayPanels');
