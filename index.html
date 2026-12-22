@@ -324,6 +324,10 @@
   <section id="tab-progress" hidden>
     <h2>進度・達成度</h2>
     <div id="progressBox"></div>
+    <h3>週案集計（確定済みの週）</h3>
+    <p class="note">週案を確定すると、スプレッドシート「週案集計」に書き込まれた分を、学年別・クラス（学校×学年）別・学期別・累計で集計して表示します。</p>
+    <div class="grid"><button id="btnLoadConfirmRows">集計を読み込む</button><span class="small" id="confirmRowsStatus"></span></div>
+    <div id="confirmAggBox"></div>
     <h3>共通データ</h3>
     <p class="note" id="commonBox">未読み込みです。「学校Googleから読み込む」で単元計画・Can-do・ルーブリック・共通教材の登録状況を確認できます（編集は次の段階）。</p>
   </section>
@@ -445,12 +449,18 @@ function setDirty(v) {
     msg.textContent = saving ? '保存中…' : (dirty ? '未保存の変更があります' : '保存済み');
     msg.classList.toggle('dirty', dirty && !saving);
   }
-  if (btn) btn.classList.toggle('dirty', dirty && !saving);
+  if (btn) {
+    btn.classList.toggle('dirty', dirty && !saving);
+    btn.disabled = saving || !dirty;
+    btn.textContent = saving ? '保存中…' : (dirty ? '学校Googleへ保存' : '保存済み');
+  }
+  const btn2 = $('btnSave');
+  if (btn2) { btn2.disabled = saving || !dirty; btn2.textContent = saving ? '保存中…' : (dirty ? '学校Googleへ保存' : '保存済み'); }
 }
 function setSaving(v) {
   saving = !!v;
   const btn = $('btnSaveFloat'), btn2 = $('btnSave');
-  if (btn) { btn.disabled = saving; btn.textContent = saving ? '保存中…' : '学校Googleへ保存'; }
+  if (btn) btn.disabled = saving;
   if (btn2) btn2.disabled = saving;
   setDirty(dirty);
 }
@@ -1494,16 +1504,18 @@ function weekConfirmRows(start) {
   }
   return rows;
 }
+let confirmBusy = false;
 function renderConfirmBars() {
   const ws = fmtDate(weekStart);
   const conf = (core.confirmedWeeks || {})[ws];
   const html = conf
-    ? '<strong>この週は確定済みです</strong><span class="small">確定日時：' + esc(conf.at || '') + '／集計 ' + (conf.rows || 0) + '件（スプレッドシート「週案集計」）</span>' +
-      '<button type="button" class="btn-confirm" data-confirm-week="1">集計を更新して再確定</button>' +
-      '<button type="button" class="btn-unconfirm" data-unconfirm-week="1">確定を取り消す</button>' +
-      '<span class="small">確定中は週案の編集ができません（実施済みチェックと教材印刷はできます）。</span>'
-    : '<strong>週案の確定</strong><span class="small">確定すると、この週の授業がスプレッドシート「週案集計」に書き込まれ、集計できるようになります。確定後はこの週の編集が止まります（取り消し可）。</span>' +
-      '<button type="button" class="btn-confirm" data-confirm-week="1">この週を確定する</button>';
+    ? '<strong>この週は確定済みです</strong><span class="small">確定日時：' + esc(conf.at || '') + '／集計 ' + (conf.rows || 0) + '件（スプレッドシート「週案集計」）。変更するときは「確定を取り消す」でリセットしてから直してください。</span>' +
+      '<button type="button" class="btn-confirm" disabled>確定済み（保存済み）</button>' +
+      '<button type="button" class="btn-unconfirm" data-unconfirm-week="1"' + (confirmBusy ? ' disabled' : '') + '>' +
+      (confirmBusy ? '取り消し中…' : '確定を取り消す') + '</button>'
+    : '<strong>週案の確定</strong><span class="small">確定すると、この週の授業がスプレッドシート「週案集計」に書き込まれ、集計できるようになります。確定後はこの週の編集が止まります（取り消しでリセット可）。</span>' +
+      '<button type="button" class="btn-confirm" data-confirm-week="1"' + (confirmBusy ? ' disabled' : '') + '>' +
+      (confirmBusy ? '確定中…' : 'この週を確定する') + '</button>';
   ['confirmBarBottom'].forEach(id => {
     const bar = $(id);
     if (!bar) return;
@@ -1513,6 +1525,13 @@ function renderConfirmBars() {
   });
 }
 async function confirmWeek(cancel) {
+  if (confirmBusy) return;
+  confirmBusy = true;
+  renderConfirmBars();
+  try { await confirmWeekInner(cancel); }
+  finally { confirmBusy = false; renderConfirmBars(); }
+}
+async function confirmWeekInner(cancel) {
   const ws = fmtDate(weekStart);
   const rows = cancel ? [] : weekConfirmRows(weekStart);
   if (!cancel && !rows.length) { log('この週には授業枠がないため、確定できません。'); return; }
@@ -1683,6 +1702,67 @@ function renderBase() {
 }
 
 /* 進度 */
+
+/* 週案集計の表示（学年別・クラス別・学期別・累計） */
+let confirmRowsCache = null;
+function termOfDate(ds) {
+  const m = Number(String(ds).slice(5, 7));
+  if (m >= 4 && m <= 8) return 1;
+  if (m >= 9) return 2;
+  return 3;
+}
+function renderConfirmAgg() {
+  const box = $('confirmAggBox');
+  if (!box) return;
+  if (!confirmRowsCache) { box.innerHTML = '<p class="note">「集計を読み込む」を押してください。</p>'; return; }
+  const rows = confirmRowsCache;
+  if (!rows.length) { box.innerHTML = '<p class="note">確定済みの週はまだありません。週案の下の「この週を確定する」で確定してください。</p>'; return; }
+  const blank = () => ({ t1: 0, t2: 0, t3: 0, total: 0, blank: 0, done: 0 });
+  const byClass = {}, byGrade = {};
+  rows.forEach(r => {
+    const school = r[5], grade = r[6], type = r[7], done = r[9];
+    const term = termOfDate(r[2]);
+    [['class', school + '|' + grade, byClass], ['grade', grade, byGrade]].forEach(([kind, key, map]) => {
+      const a = map[key] = map[key] || blank();
+      a['t' + term]++; a.total++;
+      if (type === '空白') a.blank++;
+      if (done === '済') a.done++;
+    });
+  });
+  const table = (title, head, entries) =>
+    '<h4>' + title + '</h4><div style="overflow-x:auto"><table><tr>' +
+    head.map(h => '<th>' + h + '</th>').join('') +
+    '<th>1学期</th><th>2学期</th><th>3学期</th><th>累計</th><th>うち空白</th><th>実施済み</th></tr>' +
+    entries.map(([label, a]) => '<tr>' + label.map(x => '<td>' + esc(x) + '</td>').join('') +
+      '<td>' + a.t1 + '時間</td><td>' + a.t2 + '時間</td><td>' + a.t3 + '時間</td>' +
+      '<td><strong>' + a.total + '時間</strong></td><td>' + a.blank + '時間</td><td>' + a.done + '時間</td></tr>').join('') +
+    '</table></div>';
+  const classEntries = Object.keys(byClass).sort().map(k => {
+    const [school, grade] = k.split('|');
+    return [[school, grade + '年'], byClass[k]];
+  });
+  const gradeEntries = Object.keys(byGrade).sort().map(g => [[g + '年'], byGrade[g]]);
+  box.innerHTML = table('クラス別（学校×学年）・学期別・累計', ['学校', '学年'], classEntries) +
+    table('学年別・学期別・累計', ['学年'], gradeEntries);
+}
+async function loadConfirmRows() {
+  const st = $('confirmRowsStatus');
+  if (st) st.textContent = '読み込み中…';
+  try {
+    const d = await jsonp('getConfirmRows');
+    if (!d.ok) {
+      if (st) st.textContent = d.error === 'unknown_action'
+        ? '最新のCode.gsを貼り替えて新バージョンで再デプロイしてください。' : '読み込み失敗：' + (d.error || '');
+      return;
+    }
+    confirmRowsCache = Array.isArray(d.value) ? d.value : [];
+    if (st) st.textContent = '確定済み ' + confirmRowsCache.length + '件を集計しました。';
+    renderConfirmAgg();
+  } catch (e) {
+    if (st) st.textContent = '読み込み失敗：' + e.message;
+  }
+}
+
 function renderProgress() {
   const counts = {}, blankCounts = {};
   Object.values(core.done).forEach(v => {
@@ -1699,6 +1779,7 @@ function renderProgress() {
   }));
   html += '</table>';
   $('progressBox').innerHTML = core.schools.length ? html : '<p class="note">兼務校が未登録です。設定タブで追加してください。</p>';
+  renderConfirmAgg();
   if (commonData) {
     const label = { unitPlans: '単元計画', cando: 'Can-doリスト', rubrics: 'ルーブリック', materialsCommon: '共通教材' };
     $('commonBox').textContent = Object.keys(label).map(k =>
@@ -2770,6 +2851,7 @@ function renderPlan() {
   };
 })();
 
+$('btnLoadConfirmRows').onclick = loadConfirmRows;
 function renderAll() { renderWeek(); renderSettings(); renderBase(); renderProgress(); renderMaterials(); renderPlan(); }
 renderAll();
 </script>

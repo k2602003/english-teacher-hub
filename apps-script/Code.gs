@@ -147,12 +147,17 @@ var WEEK_CONFIRM_HEADER = ['先生', '週開始', '日付', '曜日', '校時', 
 function weekConfirmSheet_() {
   return ensureSheet_(spreadsheet_(), '週案集計', WEEK_CONFIRM_HEADER);
 }
+function cellDateStr_(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  return String(v == null ? '' : v).slice(0, 10);
+}
 function confirmWeek_(email, weekStart, rows) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(weekStart)) throw new Error('bad_week_start');
   if (rows.length > 100) throw new Error('too_many_rows');
   var sh = weekConfirmSheet_();
+  /* 日付セルが日付型に変換されていても一致するよう、正規化して消す（連打・再確定で増えない） */
   deleteRows_(sh, function (row) {
-    return String(row[0]).toLowerCase() === email.toLowerCase() && String(row[1]) === weekStart;
+    return String(row[0]).toLowerCase() === email.toLowerCase() && cellDateStr_(row[1]) === weekStart;
   });
   if (!rows.length) return;
   var now = new Date().toISOString();
@@ -163,19 +168,34 @@ function confirmWeek_(email, weekStart, rows) {
     while (cells.length < 11) cells.push('');
     return [email].concat(cells, [now]);
   });
-  sh.getRange(sh.getLastRow() + 1, 1, out.length, WEEK_CONFIRM_HEADER.length).setValues(out);
+  var range = sh.getRange(sh.getLastRow() + 1, 1, out.length, WEEK_CONFIRM_HEADER.length);
+  range.setNumberFormat('@');
+  range.setValues(out);
 }
 function weekConfirmStatus_(email, weekStart) {
   var sh = weekConfirmSheet_();
   var rows = sh.getDataRange().getValues();
   var count = 0, at = '';
   for (var i = 1; i < rows.length; i++) {
-    if (String(rows[i][0]).toLowerCase() === email.toLowerCase() && String(rows[i][1]) === weekStart) {
+    if (String(rows[i][0]).toLowerCase() === email.toLowerCase() && cellDateStr_(rows[i][1]) === weekStart) {
       count++;
       if (String(rows[i][12]) > at) at = String(rows[i][12]);
     }
   }
   return { weekStart: weekStart, count: count, confirmedAt: at };
+}
+function confirmRows_(email) {
+  var sh = weekConfirmSheet_();
+  var rows = sh.getDataRange().getValues();
+  var out = [];
+  for (var i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]).toLowerCase() !== email.toLowerCase()) continue;
+    var r = rows[i].slice(0, WEEK_CONFIRM_HEADER.length).map(function (v, j) {
+      return (j === 1 || j === 2) ? cellDateStr_(v) : String(v == null ? '' : v);
+    });
+    out.push(r);
+  }
+  return out;
 }
 
 function doGet(e) {
@@ -206,6 +226,8 @@ function doGet(e) {
         var all = {};
         COMMON_KEYS.forEach(function (k) { all[k] = readCommon_(k); });
         result = { ok: true, action: action, value: all };
+      } else if (action === 'getConfirmRows') {
+        result = { ok: true, action: action, value: confirmRows_(email) };
       } else if (action === 'getWeekConfirm') {
         result = { ok: true, action: action, value: weekConfirmStatus_(email, String(params.weekStart || '')) };
       } else if (action === 'getAnnualPlan') {
