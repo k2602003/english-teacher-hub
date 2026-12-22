@@ -323,9 +323,8 @@
 
   <section id="tab-progress" hidden>
     <h2>進度・達成度</h2>
-    <div id="progressBox"></div>
     <h3>週案集計（確定済みの週）</h3>
-    <p class="note">週案を確定すると、スプレッドシート「週案集計」に書き込まれた分を、学年別・クラス（学校×学年）別・学期別・累計で集計して表示します。</p>
+    <p class="note">週案を確定すると、スプレッドシート「週案集計」に書き込まれた分を、学年別・クラス（学校×学年）別・学期別・累計で集計して表示します。クラス別の達成度は、実施済み÷年間時数です。</p>
     <div class="grid"><button id="btnLoadConfirmRows">集計を読み込む</button><span class="small" id="confirmRowsStatus"></span></div>
     <div id="confirmAggBox"></div>
     <h3>共通データ</h3>
@@ -1717,32 +1716,42 @@ function renderConfirmAgg() {
   if (!confirmRowsCache) { box.innerHTML = '<p class="note">「集計を読み込む」を押してください。</p>'; return; }
   const rows = confirmRowsCache;
   if (!rows.length) { box.innerHTML = '<p class="note">確定済みの週はまだありません。週案の下の「この週を確定する」で確定してください。</p>'; return; }
-  const blank = () => ({ t1: 0, t2: 0, t3: 0, total: 0, blank: 0, done: 0 });
+  const emptyAgg = () => ({ t1: 0, t2: 0, t3: 0, total: 0, done: 0 });
   const byClass = {}, byGrade = {};
   rows.forEach(r => {
-    const school = r[5], grade = r[6], type = r[7], done = r[9];
+    const school = r[5], grade = r[6], done = r[9];
     const term = termOfDate(r[2]);
-    [['class', school + '|' + grade, byClass], ['grade', grade, byGrade]].forEach(([kind, key, map]) => {
-      const a = map[key] = map[key] || blank();
+    [[school + '|' + grade, byClass], [grade, byGrade]].forEach(([key, map]) => {
+      const a = map[key] = map[key] || emptyAgg();
       a['t' + term]++; a.total++;
-      if (type === '空白') a.blank++;
       if (done === '済') a.done++;
     });
   });
-  const table = (title, head, entries) =>
+  const table = (title, head, entries, extraHead, extraCell) =>
     '<h4>' + title + '</h4><div style="overflow-x:auto"><table><tr>' +
     head.map(h => '<th>' + h + '</th>').join('') +
-    '<th>1学期</th><th>2学期</th><th>3学期</th><th>累計</th><th>うち空白</th><th>実施済み</th></tr>' +
-    entries.map(([label, a]) => '<tr>' + label.map(x => '<td>' + esc(x) + '</td>').join('') +
-      '<td>' + a.t1 + '時間</td><td>' + a.t2 + '時間</td><td>' + a.t3 + '時間</td>' +
-      '<td><strong>' + a.total + '時間</strong></td><td>' + a.blank + '時間</td><td>' + a.done + '時間</td></tr>').join('') +
+    '<th>1学期</th><th>2学期</th><th>3学期</th><th>累計</th><th>実施済み</th>' +
+    (extraHead || []).map(h => '<th>' + h + '</th>').join('') + '</tr>' +
+    entries.map(entry => {
+      const label = entry[0], a = entry[1];
+      return '<tr>' + label.map(x => '<td>' + esc(x) + '</td>').join('') +
+        '<td>' + a.t1 + '時間</td><td>' + a.t2 + '時間</td><td>' + a.t3 + '時間</td>' +
+        '<td><strong>' + a.total + '時間</strong></td><td>' + a.done + '時間</td>' +
+        (extraCell ? extraCell(entry) : '') + '</tr>';
+    }).join('') +
     '</table></div>';
   const classEntries = Object.keys(byClass).sort().map(k => {
     const [school, grade] = k.split('|');
-    return [[school, grade + '年'], byClass[k]];
+    return [[school, grade + '年'], byClass[k], grade];
   });
   const gradeEntries = Object.keys(byGrade).sort().map(g => [[g + '年'], byGrade[g]]);
-  box.innerHTML = table('クラス別（学校×学年）・学期別・累計', ['学校', '学年'], classEntries) +
+  box.innerHTML = table('クラス別（学校×学年）・学期別・累計', ['学校', '学年'], classEntries,
+      ['年間時数', '達成度'], entry => {
+        const grade = Number(entry[2]);
+        const annual = Number(core.annualHours[String(grade)]) || (grade <= 4 ? 35 : 70);
+        const rate = annual ? (entry[1].done / annual * 100).toFixed(1) : '0.0';
+        return '<td>' + annual + '時間</td><td>' + rate + '%</td>';
+      }) +
     table('学年別・学期別・累計', ['学年'], gradeEntries);
 }
 async function loadConfirmRows() {
@@ -1764,21 +1773,6 @@ async function loadConfirmRows() {
 }
 
 function renderProgress() {
-  const counts = {}, blankCounts = {};
-  Object.values(core.done).forEach(v => {
-    const k = v.schoolId + '|' + v.grade;
-    counts[k] = (counts[k] || 0) + 1;               /* 空白も時数として数える */
-    if (v.type === 'blank') blankCounts[k] = (blankCounts[k] || 0) + 1;
-  });
-  let html = '<p class="note">空白（単元と単元の間など）も時数として数えています。授業なしは時数外です。</p>' +
-    '<table><tr><th>学校</th><th>学年</th><th>実施済み（空白含む）</th><th>うち空白</th><th>年間時数</th><th>達成度</th></tr>';
-  core.schools.forEach(s => [3,4,5,6].forEach(g => {
-    const done = counts[s.id + '|' + g] || 0, annual = Number(core.annualHours[g]) || (g <= 4 ? 35 : 70);
-    html += '<tr><td>' + esc(s.name) + '</td><td>' + g + '年</td><td>' + done + '時間</td><td>' + (blankCounts[s.id + '|' + g] || 0) + '時間</td><td>' + annual + '時間</td><td>' +
-      (annual ? (done / annual * 100).toFixed(1) : '0.0') + '%</td></tr>';
-  }));
-  html += '</table>';
-  $('progressBox').innerHTML = core.schools.length ? html : '<p class="note">兼務校が未登録です。設定タブで追加してください。</p>';
   renderConfirmAgg();
   if (commonData) {
     const label = { unitPlans: '単元計画', cando: 'Can-doリスト', rubrics: 'ルーブリック', materialsCommon: '共通教材' };
