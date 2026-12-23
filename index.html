@@ -146,8 +146,13 @@
   .unit-start-table input[type=date] { padding: 2px 4px; }
   .unit-start-auto { color: #555; font-size: 0.9em; margin-left: 4px; white-space: nowrap; }
   .unit-len-cell { white-space: nowrap; }
-  .lesson-chip { display: inline-block; background: #eef4ff; border: 1px solid #b9d2f5; border-radius: 999px; padding: 0 6px; margin: 1px 2px 1px 0; font-size: 0.92em; white-space: nowrap; }
-  .lesson-chip.diff { background: #ffe1b3; border-color: #e0a800; font-weight: bold; }
+  .lesson-chip { display: inline-block; background: #eef4ff; border: 2px solid #b9d2f5; border-radius: 999px; padding: 0 6px; margin: 1px 2px 1px 0; font-size: 0.92em; white-space: nowrap; }
+  /* 単元開始の表の枠の色：ピンク＝空白、黄色＝基本と違う、半分ずつ＝基本と違い空白 */
+  .lesson-chip.diff { background: #fff8e1; border-color: #f9a825; font-weight: bold; }
+  .lesson-chip.blank { background: #fff0f5; border-color: #f06292; }
+  .lesson-chip.blank.diff { border-color: transparent;
+    box-shadow: inset 0 2px 0 #f9a825, inset 2px 0 0 #f9a825,
+                inset 0 -2px 0 #f06292, inset -2px 0 0 #f06292; }
   .unit-len-btn { padding: 1px 8px; margin: 0 0 0 3px; font-weight: bold; }
   .mat-card.needs-input { border: 2px solid #e0a800; background: #fffdf2; }
   .slot-mats { margin-top: 4px; }
@@ -175,12 +180,6 @@
   #tab-week .week-table th, #tab-week .week-table td {
     border: 2px solid #8a8a8a;
     padding: 2px 3px; font-size: 0.84em; line-height: 1.25; overflow: hidden; word-break: break-word; }
-  /* 枠の色（画面のみ）：ピンク＝空白、黄色＝基本と違う、半分ずつ＝基本と違い空白 */
-  #tab-week .week-table td.slot-frame-blank { box-shadow: inset 0 0 0 3px #f06292; }
-  #tab-week .week-table td.slot-frame-diff { box-shadow: inset 0 0 0 3px #f9a825; }
-  #tab-week .week-table td.slot-frame-diff-blank {
-    box-shadow: inset 0 3px 0 #f9a825, inset 3px 0 0 #f9a825,
-                inset 0 -3px 0 #f06292, inset -3px 0 0 #f06292; }
   #tab-week .week-table input, #tab-week .week-table select, #tab-week .week-table textarea {
     width: 100%; max-width: 100%; box-sizing: border-box; padding: 1px 3px; font-size: 0.92em; line-height: 1.25; }
   #tab-week .slot-head { flex-wrap: nowrap; gap: 3px; }
@@ -330,13 +329,12 @@
       <li>空白は時数として数えます（授業なしは時数外）。</li>
       <li>祝日と、設定した休み（長期休み・振休・学級閉鎖など）は自動で授業なしになります。</li>
       <li>学校・学年・授業／空白はその週だけプルダウンで変えられます（基本時間割は変わりません）。</li>
-      <li>枠の色：ピンク＝空白、黄色＝基本と違う、半分黄色・半分ピンク＝基本と違い空白。</li>
     </ul>
     <div class="week-wrap"><table id="weekTable" class="week-table"></table></div>
     <div class="confirm-bar noprint" id="confirmBarBottom"></div>
     <div class="noprint">
       <h3>クラスごとの単元開始</h3>
-      <p class="note">開始日を1つ入れると以降は自動（空欄で自動に戻る）。開始日より前は前の単元が逆向きに入ります。色付きは基本と違う日。＋－はこのクラスだけ。変更後は左下の「学校Googleへ保存」。</p>
+      <p class="note">開始日から①〜最後まで進み、次の単元の開始日までは空白になります。開始日を入れていない単元は、前の単元の次に自動で始まります（空欄で自動に戻る）。＋－はこのクラスだけ。変更後は左下の「学校Googleへ保存」。</p>
       <div class="grid">
         <label>学校<select id="unitStartSchool" class="nodirty"></select></label>
         <label>学年<select id="unitStartGrade" class="nodirty"><option value="3">3年</option><option value="4">4年</option><option value="5">5年</option><option value="6">6年</option></select></label>
@@ -374,6 +372,9 @@
 
   <section id="tab-progress" hidden>
     <h2>進度・達成度</h2>
+    <h3>学期末・学年末の見込み（未確定を含む）</h3>
+    <p class="note">確定していない週も含め、今の基本時間割・週ごとの変更・休み登録のまま進んだ場合の累計時数です。空白も数え、授業なし・祝日・休みは数えません。長期休みが未登録だと、その分も数えます。</p>
+    <div id="forecastBox"></div>
     <h3>週案集計（確定済みの週）</h3>
     <p class="note">週案を確定すると、スプレッドシート「週案集計」に書き込まれた分を、学年別・クラス（学校×学年）別・学期別・累計で集計して表示します。クラス別の達成度は、累計÷年間時数です。</p>
     <div class="grid"><button id="btnLoadConfirmRows">集計を読み込む</button><span class="small" id="confirmRowsStatus"></span></div>
@@ -953,10 +954,19 @@ function slotFor(dateStr, dayIdx, period, raw) {
     else if (holidayName(dateStr) || breakName(dateStr, schoolId, grade)) type = 'none';
     else type = 'lesson';
   }
+  /* 単元が終わって次の単元の開始日までの枠は、自動で空白にする
+     （その週だけ授業／空白／授業なしを手で選んだ枠と、手で単元番号を入れた枠はそのまま） */
+  let autoBlank = false;
+  if (!raw && type === 'lesson' && !(ov && ov.type) && !(ov && ov.unit) &&
+      autoBlankSlot(dateStr, period, schoolId, grade)) {
+    type = 'blank';
+    autoBlank = true;
+  }
   return { key, type, schoolId, grade,
            unit: (ov && ov.unit) || (raw ? '' : autoUnitLabel(dateStr, period, schoolId, grade, type)),
            goal: (ov && ov.goal) || '', memo: (ov && ov.memo) || '',
            materials: (ov && Array.isArray(ov.materials)) ? ov.materials : [],
+           autoBlank,
            autoNone: !ov && type === 'none' && !!schoolId };
 }
 /* その枠が基本の時間割と違うか。値が基本と同じに戻っていれば「違う」としない。
@@ -998,20 +1008,28 @@ function planUnitList(grade, schoolId) {
   });
 }
 /* クラス（学校×学年）ごとの単元開始日から、授業枠の単元番号を自動で決める。
-   開始日を1つ指定すれば、それ以降の単元は週案（基本時間割とその週の変更）に合わせて続く。
-   開始日を指定した単元はその日から①になり（通常進行より優先）、時間数が終わると次の単元へ進む。 */
+   開始日を指定した単元はその日から①になり、最後の時間まで進む。
+   次の単元の開始日が指定されていれば、その日までは空白になる（例：Unit1①〜⑦、空白、Unit2①〜⑦、空白…）。
+   開始日を指定していない単元は、前の単元の次の授業から自動で始まる。
+   最後の単元が終わったあとは空白になる。最初に指定した開始日より前に単元番号は入らない（逆向きには入れない）。 */
 function classUnitSchedule(schoolId, grade) {
   const cacheKey = 'schedule|' + schoolId + '|' + grade;
   if (cacheKey in autoLabelCache) return autoLabelCache[cacheKey];
   const units = planUnitList(grade, schoolId);
   const starts = (core.unitStarts && core.unitStarts[schoolId] && core.unitStarts[schoolId][String(grade)]) || {};
   const configured = units.map((u, i) => ({ i, date: starts[u.name] || '' })).filter(x => x.date);
+  const configuredByIdx = {};
+  configured.forEach(x => { configuredByIdx[x.i] = x.date; });
   const byUnit = units.map(() => []);
   const labelBySlot = {};
+  const blankBySlot = {};
   if (configured.length) {
-    const firstDate = configured.map(x => x.date).sort()[0];
-    let unitIdx = configured.slice().sort((a, b) => a.date < b.date ? -1 : 1)[0].i;
-    let lessonIdx = 0;
+    const sorted = configured.slice().sort((a, b) => a.date === b.date ? a.i - b.i : (a.date < b.date ? -1 : 1));
+    const firstDate = sorted[0].date;
+    let unitIdx = sorted[0].i;
+    let lessonIdx = 1;
+    let waitingBlank = false;
+    let started = false;
     const triggeredStarts = new Set();
     const start = parseDateStr(firstDate);
     const yearEnd = parseDateStr((listYear() + 1) + '-03-31');
@@ -1022,54 +1040,52 @@ function classUnitSchedule(schoolId, grade) {
       const ds = fmtDate(d);
       for (let p = 1; p <= 6; p++) {
         const s = slotFor(ds, dayIdx, p, true);
-        if (s.type !== 'lesson' || s.schoolId !== schoolId || String(s.grade) !== String(grade)) continue;
+        if (s.schoolId !== schoolId || String(s.grade) !== String(grade)) continue;
+        if (s.type === 'none') continue;
+        const isBase = !slotDiffersFromBase(ds, s);
+        if (s.type === 'blank') {
+          /* 手で空白にした枠。単元は進まず、下の表に空白として出す */
+          if (started)
+            byUnit[unitIdx].push({ date: ds, period: p, lessonIdx: null, blank: true, isBase });
+          continue;
+        }
         const due = configured.filter(x => x.date <= ds && !triggeredStarts.has(x.i));
-        due.forEach(x => triggeredStarts.add(x.i));
         if (due.length) {
+          due.forEach(x => triggeredStarts.add(x.i));
           unitIdx = due.sort((a, b) => a.date === b.date ? a.i - b.i : (a.date < b.date ? -1 : 1))[due.length - 1].i;
           lessonIdx = 1;
+          waitingBlank = false;
+          started = true;
+        }
+        if (!started) continue;
+        if (waitingBlank) {
+          /* 単元が終わり、次の単元の開始日までの空白 */
+          byUnit[unitIdx].push({ date: ds, period: p, lessonIdx: null, blank: true, isBase });
+          blankBySlot[ds + '|' + p] = true;
+          continue;
+        }
+        byUnit[unitIdx].push({ date: ds, period: p, lessonIdx, blank: false, isBase });
+        labelBySlot[ds + '|' + p] = units[unitIdx].name + 'ー' + numToCircled(lessonIdx);
+        if (lessonIdx >= units[unitIdx].lessons) {
+          if (unitIdx + 1 < units.length && !configuredByIdx[unitIdx + 1]) {
+            /* 次の単元の開始日が未指定なら、次の授業から自動で始まる */
+            unitIdx++; lessonIdx = 1;
+          } else {
+            waitingBlank = true;
+          }
         } else {
           lessonIdx++;
-          if (lessonIdx > units[unitIdx].lessons && unitIdx + 1 < units.length) {
-            unitIdx++; lessonIdx = 1;
-          }
         }
-        const isBase = !slotDiffersFromBase(ds, s);
-        byUnit[unitIdx].push({ date: ds, period: p, lessonIdx, isBase });
-        labelBySlot[ds + '|' + p] = units[unitIdx].name + 'ー' + numToCircled(lessonIdx);
-      }
-    }
-    /* 開始日より前は空白にせず、前の単元を逆向きに入れる
-       （開始単元の直前は前単元の最終時間。Unit1の①より前は空白のまま） */
-    const firstUnitIdx = configured.slice().sort((a, b) => a.date < b.date ? -1 : 1)[0].i;
-    if (firstUnitIdx > 0) {
-      const before = [];
-      const yearStart = parseDateStr(listYear() + '-04-01');
-      for (let d = new Date(yearStart); fmtDate(d) < firstDate; d = addDays(d, 1)) {
-        const dayIdx = (d.getDay() + 6) % 7;
-        if (dayIdx > 4) continue;
-        const ds = fmtDate(d);
-        for (let p = 1; p <= 6; p++) {
-          const s = slotFor(ds, dayIdx, p, true);
-          if (s.type === 'lesson' && s.schoolId === schoolId && String(s.grade) === String(grade))
-            before.push({ date: ds, period: p, dayIdx });
-        }
-      }
-      let uIdx = firstUnitIdx - 1;
-      let lIdx = units[uIdx].lessons;
-      for (let i = before.length - 1; i >= 0 && uIdx >= 0; i--) {
-        const slot = before[i];
-        const isBase = !slotDiffersFromBase(slot.date, slotFor(slot.date, slot.dayIdx, slot.period, true));
-        byUnit[uIdx].unshift({ date: slot.date, period: slot.period, lessonIdx: lIdx, isBase });
-        labelBySlot[slot.date + '|' + slot.period] = units[uIdx].name + 'ー' + numToCircled(lIdx);
-        lIdx--;
-        if (lIdx < 1) { uIdx--; if (uIdx >= 0) lIdx = units[uIdx].lessons; }
       }
     }
   }
-  const result = { units, byUnit, labelBySlot };
+  const result = { units, byUnit, labelBySlot, blankBySlot };
   autoLabelCache[cacheKey] = result;
   return result;
+}
+function autoBlankSlot(dateStr, period, schoolId, grade) {
+  if (!schoolId || !grade) return false;
+  return !!classUnitSchedule(schoolId, grade).blankBySlot[dateStr + '|' + period];
 }
 function autoUnitLabel(dateStr, period, schoolId, grade, type) {
   if (type !== 'lesson' || !schoolId || !grade) return '';
@@ -1118,7 +1134,7 @@ function renderUnitStarts() {
   const sched = classUnitSchedule(schoolId, grade);
   box.innerHTML = (hasBaseSlot ? '' :
       '<p class="note">⚠ 基本時間割にこのクラスの枠がありません。開始日を指定しても週案に単元番号は出ません。先に基本時間割へこのクラスを入れてください。</p>') +
-    '<table class="unit-start-table"><tr><th>単元</th><th>開始日</th><th>授業日（<span class="lesson-chip diff">色付き</span>は基本の時間割と違う日）</th><th>時間数</th></tr>' +
+    '<table class="unit-start-table"><tr><th>単元</th><th>開始日</th><th>授業日（<span class="lesson-chip blank">ピンク枠</span>＝空白、<span class="lesson-chip diff">黄枠</span>＝基本と違う、<span class="lesson-chip blank diff">半分ずつ</span>＝基本と違い空白）</th><th>時間数</th></tr>' +
     sched.units.map((u, ui) => {
       const key = schoolId + '|' + grade + '|' + u.name;
       const explicit = starts[u.name] || '';
@@ -1140,9 +1156,12 @@ function renderUnitStarts() {
       const daysHtml = entries.length
         ? entries.map(e => {
             const d = parseDateStr(e.date);
-            return '<span class="lesson-chip' + (e.isBase ? '' : ' diff') + '"' +
-              (e.isBase ? '' : ' title="基本の時間割と違う日（週案で変更・追加した枠）"') + '>' +
-              numToCircled(e.lessonIdx) + ' ' + (d.getMonth() + 1) + '/' + d.getDate() +
+            const title = e.blank && !e.isBase ? '基本の時間割と違う空白'
+              : e.blank ? '空白（次の単元の開始日まで）'
+              : !e.isBase ? '基本の時間割と違う日（週案で変更・追加した枠）' : '';
+            return '<span class="lesson-chip' + (e.blank ? ' blank' : '') + (e.isBase ? '' : ' diff') + '"' +
+              (title ? ' title="' + title + '"' : '') + '>' +
+              (e.blank ? '空白' : numToCircled(e.lessonIdx)) + ' ' + (d.getMonth() + 1) + '/' + d.getDate() +
               '（' + DAYS[(d.getDay() + 6) % 7] + '）' + e.period + '校時</span>';
           }).join('')
         : '<span class="small">—</span>';
@@ -1247,14 +1266,7 @@ function weekTableHtml(start) {
       const dayOff = dayOffName(ds);
       const ovType = ((core.overrides[ds] || {})[s.key] || {}).type;
       const isDayOff = !!dayOff && ovType !== 'lesson' && ovType !== 'blank';
-      /* 枠の色：空白（空白枠・Unit未定）はピンク、基本と違う枠は黄色、両方なら半分ずつ */
-      const isBlankSlot = s.type === 'blank' || (s.type === 'lesson' && !!s.schoolId && !s.unit);
-      const isDiffSlot = slotDiffersFromBase(ds, s);
-      const frameClass = isDayOff ? ''
-        : isBlankSlot && isDiffSlot ? ' slot-frame-diff-blank'
-        : isBlankSlot ? ' slot-frame-blank'
-        : isDiffSlot ? ' slot-frame-diff' : '';
-      html += '<td class="' + (isDayOff || s.type === 'none' ? 'none' : s.type === 'blank' ? 'blank' : '') + frameClass + (ds === todayStr ? ' today' : '') + '">';
+      html += '<td class="' + (isDayOff || s.type === 'none' ? 'none' : s.type === 'blank' ? 'blank' : '') + (ds === todayStr ? ' today' : '') + '">';
       if (isDayOff) {
         html += '<div class="slot-screen noprint">' +
           (p === 1 ? '<div class="day-off-name">' + esc(dayOff) + '</div>' : '') + '</div>';
@@ -1874,6 +1886,64 @@ function termOfDate(ds) {
   if (m >= 9) return 2;
   return 3;
 }
+/* 学期末・学年末の見込み時数。確定していない週も含め、今の基本時間割・週ごとの変更・
+   休み登録のまま進んだ場合を数える。空白も1時間、授業なし・祝日・休みは数えない。
+   確定済みの週は枠がその週の指定として固定されているため、そのまま数えれば二重にならない。 */
+function forecastHours() {
+  const year = listYear();
+  const byClass = {};
+  const ensure = (schoolId, grade) => {
+    const key = schoolId + '|' + grade;
+    if (!byClass[key]) byClass[key] = { schoolId, grade: String(grade), t1End: 0, t2End: 0, yearEnd: 0 };
+    return byClass[key];
+  };
+  Object.values(core.base || {}).forEach(b => {
+    if (b && b.schoolId && b.grade) ensure(b.schoolId, b.grade);
+  });
+  const start = new Date(year, 3, 1), end = new Date(year + 1, 2, 31);
+  for (let d = new Date(start); d <= end; d = addDays(d, 1)) {
+    const dayIdx = (d.getDay() + 6) % 7;
+    if (dayIdx > 4) continue;
+    const ds = fmtDate(d);
+    for (let period = 1; period <= 6; period++) {
+      const sl = slotFor(ds, dayIdx, period, true);
+      if (sl.type === 'none' || !sl.schoolId || !sl.grade) continue;
+      const a = ensure(sl.schoolId, sl.grade);
+      const term = termOfDate(ds);
+      a.yearEnd++;
+      if (term === 1) a.t1End++;
+      if (term <= 2) a.t2End++;
+    }
+  }
+  const schoolOrder = {};
+  (core.schools || []).forEach((sc, i) => { schoolOrder[sc.id] = i; });
+  return Object.values(byClass).sort((a, b) =>
+    ((schoolOrder[a.schoolId] == null ? 999 : schoolOrder[a.schoolId]) -
+     (schoolOrder[b.schoolId] == null ? 999 : schoolOrder[b.schoolId])) ||
+    (Number(a.grade) - Number(b.grade)));
+}
+function renderForecast() {
+  const box = $('forecastBox');
+  if (!box) return;
+  const entries = forecastHours();
+  if (!entries.length) {
+    box.innerHTML = '<p class="note">基本時間割にクラスが入ると、学期末・学年末の見込み時数が出ます。</p>';
+    return;
+  }
+  box.innerHTML = '<div style="overflow-x:auto"><table><tr><th>学校</th><th>学年</th>' +
+    '<th>1学期末</th><th>2学期末</th><th>学年末</th><th>年間時数</th><th>学年末−年間</th><th>達成度見込み</th></tr>' +
+    entries.map(a => {
+      const school = schoolById(a.schoolId);
+      const grade = Number(a.grade);
+      const annual = Number(core.annualHours[String(grade)]) || (grade <= 4 ? 35 : 70);
+      const diff = a.yearEnd - annual;
+      const rate = annual ? (a.yearEnd / annual * 100).toFixed(1) : '0.0';
+      return '<tr><td>' + esc(school ? school.name : a.schoolId) + '</td><td>' + grade + '年</td>' +
+        '<td>' + a.t1End + '時間</td><td>' + a.t2End + '時間</td>' +
+        '<td><strong>' + a.yearEnd + '時間</strong></td><td>' + annual + '時間</td>' +
+        '<td>' + (diff > 0 ? '+' : '') + diff + '時間</td><td>' + rate + '%</td></tr>';
+    }).join('') + '</table></div>';
+}
 function renderConfirmAgg() {
   const box = $('confirmAggBox');
   if (!box) return;
@@ -1937,6 +2007,7 @@ async function loadConfirmRows() {
 }
 
 function renderProgress() {
+  renderForecast();
   renderConfirmAgg();
   if (commonData) {
     const label = { unitPlans: '単元計画', cando: 'Can-doリスト', rubrics: 'ルーブリック', materialsCommon: '共通教材' };
