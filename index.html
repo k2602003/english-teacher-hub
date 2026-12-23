@@ -334,7 +334,7 @@
     <div class="confirm-bar noprint" id="confirmBarBottom"></div>
     <div class="noprint">
       <h3>クラスごとの単元開始</h3>
-      <p class="note">開始日から①〜最後まで進み、次の単元の開始日までは空白になります。開始日を入れていない単元は、前の単元の次に自動で始まります（空欄で自動に戻る）。＋－はこのクラスだけ。変更後は左下の「学校Googleへ保存」。</p>
+      <p class="note">開始日から①〜最後まで進み、次の単元の開始日までは空白になります。開始日を入れていない単元は、前の単元の次に自動で始まります（空欄で自動に戻る）。ここで動かした分は週間予定のUnit表示にも反映されます（枠に手で入れたUnitと確定済みの週はそのまま）。＋－はこのクラスだけ。変更後は左下の「学校Googleへ保存」。</p>
       <div class="grid">
         <label>学校<select id="unitStartSchool" class="nodirty"></select></label>
         <label>学年<select id="unitStartGrade" class="nodirty"><option value="3">3年</option><option value="4">4年</option><option value="5">5年</option><option value="6">6年</option></select></label>
@@ -373,7 +373,7 @@
   <section id="tab-progress" hidden>
     <h2>進度・達成度</h2>
     <h3>学期末・学年末の見込み（未確定を含む）</h3>
-    <p class="note">確定していない週も含め、今の基本時間割・週ごとの変更・休み登録のまま進んだ場合の累計時数です。空白も数え、授業なし・祝日・休みは数えません。長期休みが未登録だと、その分も数えます。</p>
+    <p class="note">確定していない週も含め、今の基本時間割・週ごとの変更・休み登録のまま進んだ場合の累計時数です。空白も数え、授業なし・祝日・休みは数えません。長期休みが未登録だと、その分も数えます。目標は年間時数の1学期末35％・2学期末75％・学年末100％（小数以下切り捨て）です。</p>
     <div id="forecastBox"></div>
     <h3>週案集計（確定済みの週）</h3>
     <p class="note">週案を確定すると、スプレッドシート「週案集計」に書き込まれた分を、学年別・クラス（学校×学年）別・学期別・累計で集計して表示します。クラス別の達成度は、累計÷年間時数です。</p>
@@ -1132,8 +1132,16 @@ function renderUnitStarts() {
   const starts = (core.unitStarts && core.unitStarts[schoolId] && core.unitStarts[schoolId][String(grade)]) || {};
   const hasBaseSlot = Object.values(core.base || {}).some(b => b && b.schoolId === schoolId && String(b.grade) === String(grade));
   const sched = classUnitSchedule(schoolId, grade);
+  const forecasts = forecastHours();
+  const thisForecast = forecasts.find(a => a.schoolId === schoolId && String(a.grade) === String(grade));
+  const annual = Number(core.annualHours[String(grade)]) || (Number(grade) <= 4 ? 35 : 70);
+  const schoolName = (schoolById(schoolId) || {}).name || '';
+  const summaryHtml = '<p class="note"><strong>全' + forecasts.length + 'クラス</strong>　このクラス（' +
+    esc(schoolName) + ' ' + esc(grade) + '年）：今年度合計 <strong>' + (thisForecast ? thisForecast.yearEnd : 0) +
+    '時間</strong>（年間' + annual + '時間）</p>';
   box.innerHTML = (hasBaseSlot ? '' :
       '<p class="note">⚠ 基本時間割にこのクラスの枠がありません。開始日を指定しても週案に単元番号は出ません。先に基本時間割へこのクラスを入れてください。</p>') +
+    summaryHtml +
     '<table class="unit-start-table"><tr><th>単元</th><th>開始日</th><th>授業日（<span class="lesson-chip blank">ピンク枠</span>＝空白、<span class="lesson-chip diff">黄枠</span>＝基本と違う、<span class="lesson-chip blank diff">半分ずつ</span>＝基本と違い空白）</th><th>時間数</th></tr>' +
     sched.units.map((u, ui) => {
       const key = schoolId + '|' + grade + '|' + u.name;
@@ -1938,9 +1946,12 @@ function renderForecast() {
       const annual = Number(core.annualHours[String(grade)]) || (grade <= 4 ? 35 : 70);
       const diff = a.yearEnd - annual;
       const rate = annual ? (a.yearEnd / annual * 100).toFixed(1) : '0.0';
+      const target = pct => Math.floor(annual * pct / 100);
       return '<tr><td>' + esc(school ? school.name : a.schoolId) + '</td><td>' + grade + '年</td>' +
-        '<td>' + a.t1End + '時間</td><td>' + a.t2End + '時間</td>' +
-        '<td><strong>' + a.yearEnd + '時間</strong></td><td>' + annual + '時間</td>' +
+        '<td>' + a.t1End + '時間 <span class="small">目標' + target(35) + '時間</span></td>' +
+        '<td>' + a.t2End + '時間 <span class="small">目標' + target(75) + '時間</span></td>' +
+        '<td><strong>' + a.yearEnd + '時間</strong> <span class="small">目標' + target(100) + '時間</span></td>' +
+        '<td>' + annual + '時間</td>' +
         '<td>' + (diff > 0 ? '+' : '') + diff + '時間</td><td>' + rate + '%</td></tr>';
     }).join('') + '</table></div>';
 }
