@@ -1031,6 +1031,35 @@ function classUnitSchedule(schoolId, grade) {
         labelBySlot[ds + '|' + p] = units[unitIdx].name + 'ー' + numToCircled(lessonIdx);
       }
     }
+    /* 開始日より前は空白にせず、前の単元を逆向きに入れる
+       （開始単元の直前は前単元の最終時間。Unit1の①より前は空白のまま） */
+    const firstUnitIdx = configured.slice().sort((a, b) => a.date < b.date ? -1 : 1)[0].i;
+    if (firstUnitIdx > 0) {
+      const before = [];
+      const yearStart = parseDateStr(listYear() + '-04-01');
+      for (let d = new Date(yearStart); fmtDate(d) < firstDate; d = addDays(d, 1)) {
+        const dayIdx = (d.getDay() + 6) % 7;
+        if (dayIdx > 4) continue;
+        const ds = fmtDate(d);
+        for (let p = 1; p <= 6; p++) {
+          const s = slotFor(ds, dayIdx, p, true);
+          if (s.type === 'lesson' && s.schoolId === schoolId && String(s.grade) === String(grade))
+            before.push({ date: ds, period: p, dayIdx });
+        }
+      }
+      let uIdx = firstUnitIdx - 1;
+      let lIdx = units[uIdx].lessons;
+      for (let i = before.length - 1; i >= 0 && uIdx >= 0; i--) {
+        const slot = before[i];
+        const key = (slot.dayIdx + 1) + '-' + slot.period;
+        const base = core.base[key] || null;
+        const isBase = !!(base && base.schoolId === schoolId && String(base.grade) === String(grade));
+        byUnit[uIdx].unshift({ date: slot.date, period: slot.period, lessonIdx: lIdx, isBase });
+        labelBySlot[slot.date + '|' + slot.period] = units[uIdx].name + 'ー' + numToCircled(lIdx);
+        lIdx--;
+        if (lIdx < 1) { uIdx--; if (uIdx >= 0) lIdx = units[uIdx].lessons; }
+      }
+    }
   }
   const result = { units, byUnit, labelBySlot };
   autoLabelCache[cacheKey] = result;
