@@ -368,7 +368,7 @@
   <section id="tab-progress" hidden>
     <h2>進度・達成度</h2>
     <h3>週案集計（確定済みの週）</h3>
-    <p class="note">週案を確定すると、スプレッドシート「週案集計」に書き込まれた分を、学年別・クラス（学校×学年）別・学期別・累計で集計して表示します。クラス別の達成度は、実施済み÷年間時数です。</p>
+    <p class="note">週案を確定すると、スプレッドシート「週案集計」に書き込まれた分を、学年別・クラス（学校×学年）別・学期別・累計で集計して表示します。クラス別の達成度は、累計÷年間時数です。</p>
     <div class="grid"><button id="btnLoadConfirmRows">集計を読み込む</button><span class="small" id="confirmRowsStatus"></span></div>
     <div id="confirmAggBox"></div>
     <h3>共通データ</h3>
@@ -1852,13 +1852,13 @@ function renderConfirmAgg() {
   const table = (title, head, entries, extraHead, extraCell) =>
     '<h4>' + title + '</h4><div style="overflow-x:auto"><table><tr>' +
     head.map(h => '<th>' + h + '</th>').join('') +
-    '<th>1学期</th><th>2学期</th><th>3学期</th><th>累計</th><th>実施済み</th>' +
+    '<th>1学期</th><th>2学期</th><th>3学期</th><th>累計</th>' +
     (extraHead || []).map(h => '<th>' + h + '</th>').join('') + '</tr>' +
     entries.map(entry => {
       const label = entry[0], a = entry[1];
       return '<tr>' + label.map(x => '<td>' + esc(x) + '</td>').join('') +
         '<td>' + a.t1 + '時間</td><td>' + a.t2 + '時間</td><td>' + a.t3 + '時間</td>' +
-        '<td><strong>' + a.total + '時間</strong></td><td>' + a.done + '時間</td>' +
+        '<td><strong>' + a.total + '時間</strong></td>' +
         (extraCell ? extraCell(entry) : '') + '</tr>';
     }).join('') +
     '</table></div>';
@@ -1871,7 +1871,7 @@ function renderConfirmAgg() {
       ['年間時数', '達成度'], entry => {
         const grade = Number(entry[2]);
         const annual = Number(core.annualHours[String(grade)]) || (grade <= 4 ? 35 : 70);
-        const rate = annual ? (entry[1].done / annual * 100).toFixed(1) : '0.0';
+        const rate = annual ? (entry[1].total / annual * 100).toFixed(1) : '0.0';
         return '<td>' + annual + '時間</td><td>' + rate + '%</td>';
       }) +
     table('学年別・学期別・累計', ['学年'], gradeEntries);
