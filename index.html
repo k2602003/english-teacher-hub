@@ -173,6 +173,7 @@
   #tab-week .week-table { table-layout: fixed; width: 100%; }
   #tab-week .week-table th:first-child { width: 44px; }
   #tab-week .week-table th, #tab-week .week-table td {
+    border: 2px solid #8a8a8a;
     padding: 2px 3px; font-size: 0.84em; line-height: 1.25; overflow: hidden; word-break: break-word; }
   #tab-week .week-table input, #tab-week .week-table select, #tab-week .week-table textarea {
     width: 100%; max-width: 100%; box-sizing: border-box; padding: 1px 3px; font-size: 0.92em; line-height: 1.25; }
@@ -1202,7 +1203,7 @@ function weekTableHtml(start) {
       /* 画面：学校 学年 授業or空白／時間 印刷部数（小さく）／単元番号／教材指定と印刷ボタン／メモ欄（めあてなし） */
       html += '<div class="slot-screen noprint">';
       html += '<div class="slot-head"><select class="slot-school" data-slot-school="' + ds + '|' + s.key + '" aria-label="この週だけ学校を変更">' +
-        '<option value="">（なし）</option>' +
+        '<option value="">なし</option>' +
         core.schools.map(sc => '<option value="' + esc(sc.id) + '"' + (s.schoolId === sc.id ? ' selected' : '') + '>' + esc(sc.name || '(学校名未入力)') + '</option>').join('') +
         '</select><select data-slot-grade="' + ds + '|' + s.key + '" aria-label="この週だけ学年を変更">' +
         [3,4,5,6].map(g => '<option value="' + g + '"' + (String(s.grade) === String(g) ? ' selected' : '') + '>' + g + '年</option>').join('') +
@@ -1263,9 +1264,9 @@ function weekTableHtml(start) {
       }).join('') + '</tr>';
     }
   }
-  html += '<tr class="memo-row"><th>放課後・メモ</th>' + dates.map(d => {
+  html += '<tr class="memo-row"><th>メモ</th>' + dates.map(d => {
     const ds = fmtDate(d), memo = (core.dayMemos || {})[ds] || '';
-    return '<td><textarea class="day-memo" data-day-memo="' + ds + '" placeholder="放課後にすること、メモなど">' + esc(memo) + '</textarea>' +
+    return '<td><textarea class="day-memo" data-day-memo="' + ds + '" placeholder="メモ">' + esc(memo) + '</textarea>' +
       '<div class="print-only print-day-memo">' + esc(memo) + '</div></td>';
   }).join('') + '</tr>';
   return html;
@@ -1777,7 +1778,7 @@ function renderBase() {
     html += '<tr><th>' + p + '校時</th>';
     for (let i = 1; i <= 5; i++) {
       const key = i + '-' + p, cur = core.base[key] || {};
-      html += '<td><select data-base-school="' + key + '"><option value="">（なし）</option>' +
+      html += '<td><select data-base-school="' + key + '"><option value="">なし</option>' +
         core.schools.map(s => '<option value="' + esc(s.id) + '"' + (cur.schoolId === s.id ? ' selected' : '') + '>' + esc(s.name || '(学校名未入力)') + '</option>').join('') +
         '</select> <select data-base-grade="' + key + '">' +
         [3,4,5,6].map(g => '<option value="' + g + '"' + (String(cur.grade) === String(g) ? ' selected' : '') + '>' + g + '年</option>').join('') +
