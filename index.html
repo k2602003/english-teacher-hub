@@ -175,6 +175,12 @@
   #tab-week .week-table th, #tab-week .week-table td {
     border: 2px solid #8a8a8a;
     padding: 2px 3px; font-size: 0.84em; line-height: 1.25; overflow: hidden; word-break: break-word; }
+  /* 枠の色（画面のみ）：ピンク＝空白、黄色＝基本と違う、半分ずつ＝基本と違い空白 */
+  #tab-week .week-table td.slot-frame-blank { box-shadow: inset 0 0 0 3px #f06292; }
+  #tab-week .week-table td.slot-frame-diff { box-shadow: inset 0 0 0 3px #f9a825; }
+  #tab-week .week-table td.slot-frame-diff-blank {
+    box-shadow: inset 0 3px 0 #f9a825, inset 3px 0 0 #f9a825,
+                inset 0 -3px 0 #f06292, inset -3px 0 0 #f06292; }
   #tab-week .week-table input, #tab-week .week-table select, #tab-week .week-table textarea {
     width: 100%; max-width: 100%; box-sizing: border-box; padding: 1px 3px; font-size: 0.92em; line-height: 1.25; }
   #tab-week .slot-head { flex-wrap: nowrap; gap: 3px; }
@@ -324,12 +330,13 @@
       <li>空白は時数として数えます（授業なしは時数外）。</li>
       <li>祝日と、設定した休み（長期休み・振休・学級閉鎖など）は自動で授業なしになります。</li>
       <li>学校・学年・授業／空白はその週だけプルダウンで変えられます（基本時間割は変わりません）。</li>
+      <li>枠の色：ピンク＝空白、黄色＝基本と違う、半分黄色・半分ピンク＝基本と違い空白。</li>
     </ul>
     <div class="week-wrap"><table id="weekTable" class="week-table"></table></div>
     <div class="confirm-bar noprint" id="confirmBarBottom"></div>
     <div class="noprint">
       <h3>クラスごとの単元開始</h3>
-      <p class="note">開始日を1つ入れると以降は自動（空欄で自動に戻る）。色付きは基本と違う日。＋－はこのクラスだけ。変更後は左下の「学校Googleへ保存」。</p>
+      <p class="note">開始日を1つ入れると以降は自動（空欄で自動に戻る）。開始日より前は前の単元が逆向きに入ります。色付きは基本と違う日。＋－はこのクラスだけ。変更後は左下の「学校Googleへ保存」。</p>
       <div class="grid">
         <label>学校<select id="unitStartSchool" class="nodirty"></select></label>
         <label>学年<select id="unitStartGrade" class="nodirty"><option value="3">3年</option><option value="4">4年</option><option value="5">5年</option><option value="6">6年</option></select></label>
@@ -952,6 +959,18 @@ function slotFor(dateStr, dayIdx, period, raw) {
            materials: (ov && Array.isArray(ov.materials)) ? ov.materials : [],
            autoNone: !ov && type === 'none' && !!schoolId };
 }
+/* その枠が基本の時間割と違うか。値が基本と同じに戻っていれば「違う」としない。
+   祝日・休みに自動で授業なしになる枠は基本どおり、例外で授業・空白にした枠は基本と違う。 */
+function slotDiffersFromBase(dateStr, s) {
+  const base = core.base[s.key] || null;
+  const baseSchool = (base && base.schoolId) || '';
+  const baseGrade = (base && base.grade) || '';
+  const baseType = !baseSchool ? 'none'
+    : (holidayName(dateStr) || breakName(dateStr, baseSchool, baseGrade)) ? 'none' : 'lesson';
+  if ((s.schoolId || '') !== baseSchool) return true;
+  if (s.schoolId && String(s.grade) !== String(baseGrade)) return true;
+  return s.type !== baseType;
+}
 function setOverride(dateStr, key, patch) {
   autoLabelCache = {};
   core.overrides[dateStr] = core.overrides[dateStr] || {};
@@ -1015,18 +1034,7 @@ function classUnitSchedule(schoolId, grade) {
             unitIdx++; lessonIdx = 1;
           }
         }
-        /* 基本の時間割どおりの枠か。週案で変えても値が基本と同じに戻っていれば「違う」としない。
-           休み・祝日に授業にしている枠（例外）は基本と違うものとして色を変える。 */
-        const key = (dayIdx + 1) + '-' + p;
-        const base = core.base[key] || null;
-        const ov = (core.overrides[ds] || {})[key];
-        const baseMatches = !!(base && base.schoolId === schoolId && String(base.grade) === String(grade));
-        const ovDiffers = !!(ov && (
-          (('schoolId' in ov) && ov.schoolId !== (base && base.schoolId)) ||
-          (('grade' in ov) && String(ov.grade) !== String(base && base.grade)) ||
-          (ov.type && ov.type !== 'lesson') ||
-          (ov.type === 'lesson' && (holidayName(ds) || breakName(ds, schoolId, grade)))));
-        const isBase = baseMatches && !ovDiffers;
+        const isBase = !slotDiffersFromBase(ds, s);
         byUnit[unitIdx].push({ date: ds, period: p, lessonIdx, isBase });
         labelBySlot[ds + '|' + p] = units[unitIdx].name + 'ー' + numToCircled(lessonIdx);
       }
@@ -1051,9 +1059,7 @@ function classUnitSchedule(schoolId, grade) {
       let lIdx = units[uIdx].lessons;
       for (let i = before.length - 1; i >= 0 && uIdx >= 0; i--) {
         const slot = before[i];
-        const key = (slot.dayIdx + 1) + '-' + slot.period;
-        const base = core.base[key] || null;
-        const isBase = !!(base && base.schoolId === schoolId && String(base.grade) === String(grade));
+        const isBase = !slotDiffersFromBase(slot.date, slotFor(slot.date, slot.dayIdx, slot.period, true));
         byUnit[uIdx].unshift({ date: slot.date, period: slot.period, lessonIdx: lIdx, isBase });
         labelBySlot[slot.date + '|' + slot.period] = units[uIdx].name + 'ー' + numToCircled(lIdx);
         lIdx--;
@@ -1241,7 +1247,14 @@ function weekTableHtml(start) {
       const dayOff = dayOffName(ds);
       const ovType = ((core.overrides[ds] || {})[s.key] || {}).type;
       const isDayOff = !!dayOff && ovType !== 'lesson' && ovType !== 'blank';
-      html += '<td class="' + (isDayOff || s.type === 'none' ? 'none' : s.type === 'blank' ? 'blank' : '') + (ds === todayStr ? ' today' : '') + '">';
+      /* 枠の色：空白（空白枠・Unit未定）はピンク、基本と違う枠は黄色、両方なら半分ずつ */
+      const isBlankSlot = s.type === 'blank' || (s.type === 'lesson' && !!s.schoolId && !s.unit);
+      const isDiffSlot = slotDiffersFromBase(ds, s);
+      const frameClass = isDayOff ? ''
+        : isBlankSlot && isDiffSlot ? ' slot-frame-diff-blank'
+        : isBlankSlot ? ' slot-frame-blank'
+        : isDiffSlot ? ' slot-frame-diff' : '';
+      html += '<td class="' + (isDayOff || s.type === 'none' ? 'none' : s.type === 'blank' ? 'blank' : '') + frameClass + (ds === todayStr ? ' today' : '') + '">';
       if (isDayOff) {
         html += '<div class="slot-screen noprint">' +
           (p === 1 ? '<div class="day-off-name">' + esc(dayOff) + '</div>' : '') + '</div>';
