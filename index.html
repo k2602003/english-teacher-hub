@@ -9,6 +9,7 @@
   html, body { max-width: 100%; overflow-x: hidden; }
   body { font-family: sans-serif; margin: 0; color: #222; background: #f7f7f5; }
   .banner { position: sticky; top: 0; z-index: 10; background: #fff3cd; border-bottom: 2px solid #e0a800; padding: 10px 16px; font-weight: bold; }
+  .demo-banner { top: 45px; background: #dbeafe; border-bottom-color: #2563eb; }
   main { flex: 1 1 auto; min-width: 0; box-sizing: border-box; padding: 10px 14px 76px; }
   .site-title { display: flex; align-items: center; gap: 10px; margin: 4px 0 8px; font-size: 1.65em; font-weight: 800; letter-spacing: 0.14em; color: #0b2f5c; }
   .site-title img { height: 46px; width: auto; display: block; }
@@ -268,6 +269,7 @@
 </head>
 <body>
 <div class="banner">⚠ このサイトには、児童・保護者・職員の個人データ（氏名・成績など）を入力しないでください。人数・進度など、個人が特定できない情報のみ登録してください。</div>
+<div class="banner demo-banner noprint" id="demoBanner" hidden>デモ表示中（サンプルデータ）です。自由に触って試せますが、接続・保存・週案確定・教材登録はできません。変えた内容はこの画面だけのもので、開き直すとサンプルに戻ります。</div>
 <div class="layout">
 <aside class="sidebar noprint">
   <div class="mini-cal" id="miniCal"></div>
@@ -463,7 +465,8 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const DAYS = ['月','火','水','木','金'];
-let core = loadCache() || defaultCore();
+const DEMO = new URLSearchParams(location.search).get('demo') === '1';
+let core = DEMO ? demoCore() : (loadCache() || defaultCore());
 core.lunch = core.lunch || {};
 core.weekMemos = core.weekMemos || {};
 core.dayMemos = core.dayMemos || {};
@@ -475,7 +478,7 @@ migrateWeekMemos();
 let weekStart = mondayOf(new Date());
 let printRangeTouched = false;
 let printBuilt = false;
-let commonData = null;
+let commonData = DEMO ? demoCommonData() : null;
 let commonLoaded = false;
 let isAdmin = false;
 let planGrade = '3';
@@ -494,8 +497,15 @@ function coreSnapshot() {
   return JSON.stringify({ core: c, common: commonEditable() });
 }
 function setDirty(v) {
-  dirty = !!v;
+  dirty = DEMO ? false : !!v;
   const msg = $('dirtyMsg'), btn = $('btnSaveFloat');
+  if (DEMO) {
+    if (msg) { msg.textContent = 'デモ表示中'; msg.classList.remove('dirty'); }
+    if (btn) { btn.disabled = true; btn.classList.remove('dirty'); btn.textContent = 'デモ（保存なし）'; }
+    const btn2 = $('btnSave');
+    if (btn2) { btn2.disabled = true; btn2.textContent = 'デモ（保存なし）'; }
+    return;
+  }
   if (msg) {
     msg.textContent = saving ? '保存中…' : (dirty ? '未保存の変更があります' : '保存済み');
     msg.classList.toggle('dirty', dirty && !saving);
@@ -541,6 +551,64 @@ function defaultCore() {
     schools: [], breaks: [], base: {}, overrides: {}, done: {}, events: {}, lunch: {}, weekMemos: {}, dayMemos: {}, unitStarts: {}, unitLengths: {}, confirmedWeeks: {},
     materials: [], materialCategories: ['プリント','テスト','解答','ワークシート','その他'] };
 }
+/* デモ表示（?demo=1）：サンプルデータで開く。実データの保存先には一切触れない */
+function demoCore() {
+  const c = defaultCore();
+  const times = starts => starts.map(s => ({ start: s, end: addMinutes(s, 45) }));
+  c.schools = [
+    { id: 'demo-a', name: 'A小学校', spare: 2, headcounts: { '3': 24, '4': 26, '5': 28, '6': 25 },
+      periodTimes: times(['8:50','9:40','10:45','11:35','13:50','14:40']) },
+    { id: 'demo-b', name: 'B小学校', spare: 2, headcounts: { '3': 18, '4': 20, '5': 21, '6': 19 },
+      periodTimes: times(['8:45','9:35','10:40','11:30','13:45','14:35']) }
+  ];
+  c.base = {
+    '1-2': { schoolId: 'demo-a', grade: '5' }, '1-4': { schoolId: 'demo-b', grade: '3' },
+    '2-2': { schoolId: 'demo-a', grade: '6' }, '2-4': { schoolId: 'demo-b', grade: '5' },
+    '3-2': { schoolId: 'demo-a', grade: '5' }, '3-3': { schoolId: 'demo-a', grade: '3' },
+    '3-5': { schoolId: 'demo-b', grade: '6' },
+    '4-2': { schoolId: 'demo-b', grade: '5' }, '4-4': { schoolId: 'demo-a', grade: '4' },
+    '5-2': { schoolId: 'demo-a', grade: '6' }, '5-3': { schoolId: 'demo-b', grade: '4' },
+    '5-5': { schoolId: 'demo-b', grade: '6' }
+  };
+  c.lunch = { '1': 'demo-a', '2': 'demo-b', '3': 'demo-a', '4': 'demo-b', '5': 'demo-a' };
+  c.breaks = [
+    { name: '夏休み', start: '2026-07-21', end: '2026-08-31', schoolId: '', grade: '' },
+    { name: '冬休み', start: '2026-12-26', end: '2027-01-07', schoolId: '', grade: '' },
+    { name: '春休み', start: '2027-03-25', end: '2027-03-31', schoolId: '', grade: '' }
+  ];
+  c.unitStarts = {
+    'demo-a': { '3': { Unit1: '2026-04-15' }, '4': { Unit1: '2026-04-16' },
+                '5': { Unit1: '2026-04-13', Unit4: '2026-09-07' },
+                '6': { Unit1: '2026-04-14', Unit4: '2026-09-08' } },
+    'demo-b': { '3': { Unit1: '2026-04-13' }, '4': { Unit1: '2026-04-17' },
+                '5': { Unit1: '2026-04-14', Unit4: '2026-09-08' },
+                '6': { Unit1: '2026-04-15', Unit4: '2026-09-09' } }
+  };
+  c.materials = [
+    { id: 'demo-mat1', title: 'サンプル教材（リンク）', category: 'プリント', grades: ['5'],
+      unit: 'Unit4', scope: 'own', kind: 'link', url: 'https://example.com/', fileId: '', pdfFileId: '', convertNote: '' },
+    { id: 'demo-mat2', title: 'サンプル単語カード', category: 'ワークシート', grades: ['3', '4'],
+      unit: '', scope: 'own', kind: 'link', url: 'https://example.com/', fileId: '', pdfFileId: '', convertNote: '' }
+  ];
+  const monday = fmtDate(mondayOf(new Date()));
+  c.events[monday] = 'サンプル行事';
+  c.dayMemos[monday] = 'サンプルメモ（放課後）';
+  c.overrides[monday] = { '1-2': { schoolId: 'demo-a', grade: '5', type: 'lesson',
+    memo: 'サンプルメモ', materials: ['demo-mat1'] } };
+  return c;
+}
+function demoCommonData() {
+  const hours = { '3': [2,3,4,4,4,3,4,4,3], '4': [3,3,3,3,4,3,5,4,4],
+                  '5': [8,8,8,8,8,8,8,8], '6': [8,8,8,8,8,8,8,8] };
+  const grades = {};
+  Object.keys(hours).forEach(g => {
+    grades[g] = { config: { unitCount: hours[g].length, lessonsPerUnit: g <= '4' ? 4 : 8 },
+      units: hours[g].map((n, ui) => ({ id: 'demo-u' + g + '-' + ui, name: 'Unit' + (ui + 1),
+        lessons: Array.from({ length: n }, (_, li) =>
+          ({ goal: 'サンプルめあて：Unit' + (ui + 1) + 'の表現に慣れ親しもう（' + (li + 1) + '時間目）', materials: [] })) })) };
+  });
+  return { unitPlans: { grades }, materialsCommon: [] };
+}
 /* 旧・週メモ（全幅欄）は消さずに、その週の月曜のメモ欄へ移す */
 function migrateWeekMemos() {
   core.dayMemos = core.dayMemos || {};
@@ -557,7 +625,7 @@ core.confirmedWeeks = core.confirmedWeeks || {};
 function loadCache() {
   try { return JSON.parse(localStorage.getItem('teacherHubCoreCache') || 'null'); } catch(e) { return null; }
 }
-function cache() { localStorage.setItem('teacherHubCoreCache', JSON.stringify(core)); }
+function cache() { if (DEMO) return; localStorage.setItem('teacherHubCoreCache', JSON.stringify(core)); }
 function log(msg) { $('log').textContent = msg; }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function fmtDate(d) { return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
@@ -628,6 +696,15 @@ $('endpoint').value = localStorage.getItem('teacherHubEndpoint') || '';
 $('token').value = localStorage.getItem('teacherHubToken') || '';
 /* 一度入れて保存済みなら接続欄は閉じておき、必要なときに開ける */
 $('connBox').open = !($('endpoint').value && $('token').value);
+if (DEMO) {
+  $('demoBanner').hidden = false;
+  document.title = 'EDU STOCK（デモ）｜教員用';
+  $('endpoint').value = ''; $('token').value = '';
+  ['endpoint','token','btnEye','btnSaveConn','btnWhoami','btnLoad','btnLoadConfirmRows','btnReloadPlan']
+    .forEach(id => { const el = $(id); if (el) el.disabled = true; });
+  $('connBox').open = false;
+  log('デモ表示中です。接続・保存はできません。');
+}
 /* 合言葉は目のマークを押している間だけ表示（既定は●） */
 (function () {
   const btn = $('btnEye'), input = $('token');
@@ -715,6 +792,7 @@ async function saveCommonKey(key, value) {
   return false;
 }
 async function saveCore() {
+  if (DEMO) { log('デモ表示中です。保存はできません。'); return false; }
   if (saving) return false;
   fillMissingEnds();
   core.revision = Date.now();
@@ -1715,6 +1793,7 @@ function renderConfirmBars() {
   });
 }
 async function confirmWeek(cancel) {
+  if (DEMO) { alert('デモでは週案確定・集計はできません。実際の利用では、接続設定のあとに確定できます。'); return; }
   if (confirmBusy) return;
   confirmBusy = true;
   renderConfirmBars();
@@ -2007,6 +2086,7 @@ function renderConfirmAgg() {
     table('学年別・学期別・累計', ['学年'], gradeEntries);
 }
 async function loadConfirmRows() {
+  if (DEMO) return;
   const st = $('confirmRowsStatus');
   if (st) st.textContent = '読み込み中…';
   try {
@@ -2099,6 +2179,7 @@ function mergeAnnualPlan(plan) {
   return changed;
 }
 async function loadAnnualPlanFromSheet() {
+  if (DEMO) return false;
   const status = $('planSyncStatus');
   try {
     const d = await jsonp('getAnnualPlan');
@@ -2568,6 +2649,7 @@ function addMaterialMeta(meta) {
   cache(); setDirty(true);
 }
 async function registerPending() {
+  if (DEMO) { alert('デモでは教材ファイルの登録はできません。実際の利用では、接続設定のあとに登録できます。'); return; }
   const status = $('pendingStatus');
   const lacking = pendingFiles.map((pf, i) => ({ pf, i, missing: pendingMissing(pf) })).filter(x => x.missing.length);
   if (lacking.length) {
