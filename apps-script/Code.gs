@@ -65,7 +65,13 @@ function spreadsheet_() {
   var props = PropertiesService.getScriptProperties();
   var id = props.getProperty('DATA_SPREADSHEET_ID');
   var ss = null;
-  if (id) { try { ss = SpreadsheetApp.openById(id); } catch (err) { ss = null; } }
+  if (id) {
+    try { ss = SpreadsheetApp.openById(id); }
+    catch (err) {
+      /* 保存先が読めないときに黙って新しい空の保存先を作らない（旧データが孤立するため） */
+      throw new Error('data_spreadsheet_not_found');
+    }
+  }
   if (!ss) {
     ss = SpreadsheetApp.create('教員用サイト データ');
     props.setProperty('DATA_SPREADSHEET_ID', ss.getId());
@@ -83,6 +89,34 @@ function ensureSheet_(ss, name, header) {
   return sh;
 }
 
+/* 書き換え前の1世代控え。対象行を *_backup シートへ移してから書き換え、
+   書き換えに失敗したら控えから戻す。 */
+function backupAndReplaceRows_(sh, backupName, match, outRows) {
+  var values = sh.getDataRange().getValues();
+  var header = values.length ? values[0] : [];
+  var oldRows = [];
+  for (var i = 1; i < values.length; i++) if (match(values[i])) oldRows.push(values[i]);
+  var backup = ensureSheet_(spreadsheet_(), backupName, header);
+  deleteRows_(backup, match);
+  if (oldRows.length) {
+    backup.getRange(backup.getLastRow() + 1, 1, oldRows.length, header.length).setValues(oldRows);
+  }
+  try {
+    deleteRows_(sh, match);
+    if (outRows.length) {
+      var range = sh.getRange(sh.getLastRow() + 1, 1, outRows.length, header.length);
+      if (backupName === '週案集計_backup') range.setNumberFormat('@');
+      range.setValues(outRows);
+    }
+  } catch (err) {
+    try {
+      deleteRows_(sh, match);
+      if (oldRows.length) sh.getRange(sh.getLastRow() + 1, 1, oldRows.length, header.length).setValues(oldRows);
+    } catch (restoreErr) {}
+    throw err;
+  }
+}
+
 // 共通データ読み書き（key単位、JSON分割）
 function readCommon_(key) {
   var sh = spreadsheet_().getSheetByName('common');
@@ -98,13 +132,12 @@ function writeCommon_(key, value, email) {
   var json = JSON.stringify(value == null ? null : value);
   if (json.length > MAX_JSON_LENGTH) throw new Error('too_large');
   var sh = spreadsheet_().getSheetByName('common');
-  deleteRows_(sh, function (row) { return row[0] === key; });
   var now = new Date().toISOString();
   var out = [];
   for (var i = 0; i * CHUNK_SIZE < json.length; i++) {
     out.push([key, i, json.substr(i * CHUNK_SIZE, CHUNK_SIZE), email, now]);
   }
-  if (out.length) sh.getRange(sh.getLastRow() + 1, 1, out.length, 5).setValues(out);
+  backupAndReplaceRows_(sh, 'common_backup', function (row) { return row[0] === key; }, out);
 }
 
 // 先生ごとデータ読み書き（メールアドレスはサーバー側で決める）
@@ -124,15 +157,14 @@ function writeTeacher_(email, key, value) {
   var json = JSON.stringify(value == null ? null : value);
   if (json.length > MAX_JSON_LENGTH) throw new Error('too_large');
   var sh = spreadsheet_().getSheetByName('teachers');
-  deleteRows_(sh, function (row) {
-    return String(row[0]).toLowerCase() === email.toLowerCase() && row[1] === key;
-  });
   var now = new Date().toISOString();
   var out = [];
   for (var i = 0; i * CHUNK_SIZE < json.length; i++) {
     out.push([email, key, i, json.substr(i * CHUNK_SIZE, CHUNK_SIZE), now]);
   }
-  if (out.length) sh.getRange(sh.getLastRow() + 1, 1, out.length, 5).setValues(out);
+  backupAndReplaceRows_(sh, 'teachers_backup', function (row) {
+    return String(row[0]).toLowerCase() === email.toLowerCase() && row[1] === key;
+  }, out);
 }
 function deleteRows_(sh, match) {
   var rows = sh.getDataRange().getValues();
@@ -155,11 +187,6 @@ function confirmWeek_(email, weekStart, rows) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(weekStart)) throw new Error('bad_week_start');
   if (rows.length > 100) throw new Error('too_many_rows');
   var sh = weekConfirmSheet_();
-  /* 日付セルが日付型に変換されていても一致するよう、正規化して消す（連打・再確定で増えない） */
-  deleteRows_(sh, function (row) {
-    return String(row[0]).toLowerCase() === email.toLowerCase() && cellDateStr_(row[1]) === weekStart;
-  });
-  if (!rows.length) return;
   var now = new Date().toISOString();
   var out = rows.map(function (r) {
     var cells = (Array.isArray(r) ? r : []).slice(0, 11).map(function (v) {
@@ -168,9 +195,11 @@ function confirmWeek_(email, weekStart, rows) {
     while (cells.length < 11) cells.push('');
     return [email].concat(cells, [now]);
   });
-  var range = sh.getRange(sh.getLastRow() + 1, 1, out.length, WEEK_CONFIRM_HEADER.length);
-  range.setNumberFormat('@');
-  range.setValues(out);
+  /* 日付セルが日付型に変換されていても一致するよう、正規化して置き換える（連打・再確定で増えない）。
+     置き換え前の行は「週案集計_backup」に1世代残る。 */
+  backupAndReplaceRows_(sh, '週案集計_backup', function (row) {
+    return String(row[0]).toLowerCase() === email.toLowerCase() && cellDateStr_(row[1]) === weekStart;
+  }, out);
 }
 function weekConfirmStatus_(email, weekStart) {
   var sh = weekConfirmSheet_();
@@ -271,6 +300,13 @@ function doPost(e) {
       var tk = String(body.key || 'core');
       if (TEACHER_KEYS.indexOf(tk) < 0) {
         result = { ok: false, action: action, error: 'unknown_key' };
+      } else if (tk === 'core' && body.expectedRevision != null &&
+          (function () {
+            var cur = readTeacher_(email, tk);
+            return !!cur && Number(cur.revision || 0) !== Number(body.expectedRevision || 0);
+          })()) {
+        /* 古い画面からの上書きを止める。画面は読み戻しで競合と分かる。 */
+        result = { ok: false, action: action, error: 'revision_conflict' };
       } else {
         writeTeacher_(email, tk, body.value);
         result = { ok: true, action: action, key: tk, revision: body.value && body.value.revision || null };
@@ -437,10 +473,30 @@ function convertLinkMaterial_(email, body) {
   var m = /\/d\/([A-Za-z0-9_-]+)/.exec(String(body.url || ''));
   if (!m) { setUploadStatus_(email, id, { ok: false, error: 'bad_url' }); return; }
   var src = DriveApp.getFileById(m[1]);
+  if (!canConvertLinkMaterial_(email, src)) {
+    setUploadStatus_(email, id, { ok: false, error: 'not_owner_or_editor' });
+    return;
+  }
   var pdfBlob = src.getAs('application/pdf').setName(src.getName() + '.pdf');
   var pdfFile = materialFolder_().createFile(pdfBlob);
   stampMaterial_(pdfFile, email, id, scope);
   setUploadStatus_(email, id, { ok: true, fileId: '', pdfFileId: pdfFile.getId(), convertNote: '' });
+}
+/* リンク教材のPDF化は、自分が所有しているか編集できるファイルだけ。
+   他人の非公開ドキュメントを、読めるというだけでPDF化して取得できないようにする。 */
+function canConvertLinkMaterial_(email, file) {
+  var me = String(email || '').toLowerCase();
+  try {
+    var owner = file.getOwner();
+    if (owner && String(owner.getEmail() || '').toLowerCase() === me) return true;
+  } catch (err) {}
+  try {
+    var editors = file.getEditors() || [];
+    for (var i = 0; i < editors.length; i++) {
+      if (String(editors[i].getEmail() || '').toLowerCase() === me) return true;
+    }
+  } catch (err2) {}
+  return false;
 }
 function canReadMaterial_(email, file) {
   var meta = materialMeta_(file);
