@@ -1290,7 +1290,8 @@ function weekTableHtml(start) {
         '<option value="">なし</option>' +
         core.schools.map(sc => '<option value="' + esc(sc.id) + '"' + (s.schoolId === sc.id ? ' selected' : '') + '>' + esc(sc.name || '(学校名未入力)') + '</option>').join('') +
         '</select><select data-slot-grade="' + ds + '|' + s.key + '" aria-label="この週だけ学年を変更">' +
-        [3,4,5,6].map(g => '<option value="' + g + '"' + (String(s.grade) === String(g) ? ' selected' : '') + '>' + g + '年</option>').join('') +
+        '<option value=""' + (!s.schoolId || !s.grade ? ' selected' : '') + '></option>' +
+        [3,4,5,6].map(g => '<option value="' + g + '"' + (s.schoolId && String(s.grade) === String(g) ? ' selected' : '') + '>' + g + '年</option>').join('') +
         '</select><select data-type="' + ds + '|' + s.key + '" aria-label="授業・空白・授業なし">' +
         ['lesson:授業','blank:空白','none:授業なし'].map(o => {
           const v = o.split(':')[0];
@@ -1490,8 +1491,14 @@ core.confirmedWeeks = core.confirmedWeeks || {};
     const a = el.dataset.slotSchool.split('|');
     const dayIdx = Number(a[1].split('-')[0]) - 1, period = Number(a[1].split('-')[1]);
     const cur = slotFor(a[0], dayIdx, period);
-    if (!el.value) setOverride(a[0], a[1], { schoolId: '', grade: cur.grade || '3', type: 'none' });
-    else setOverride(a[0], a[1], { schoolId: el.value, grade: cur.grade || '3', type: cur.type === 'none' ? 'lesson' : cur.type });
+    /* 学校を「なし」にすると学年は空白。学校を入れたら、基本時間割と同じ学校なら
+       基本時間割の学年、それ以外は6年を出す */
+    if (!el.value) setOverride(a[0], a[1], { schoolId: '', grade: '', type: 'none' });
+    else {
+      const base = core.base[a[1]] || null;
+      const grade = (base && base.schoolId === el.value && base.grade) ? String(base.grade) : '6';
+      setOverride(a[0], a[1], { schoolId: el.value, grade, type: cur.type === 'none' ? 'lesson' : cur.type });
+    }
     const dk = a[0] + '|' + period;
     if (core.done[dk]) core.done[dk].schoolId = el.value;
     cache(); renderWeek();
