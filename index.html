@@ -171,17 +171,31 @@
   .slot-memo { width: 100%; margin-top: 4px; box-sizing: border-box; }
   /* 週案は横スクロールなしで画面幅に収める（列幅固定・中身は列内に収める） */
   #tab-week .week-table { table-layout: fixed; width: 100%; }
-  #tab-week .week-table th:first-child { width: 52px; }
+  #tab-week .week-table th:first-child { width: 44px; }
   #tab-week .week-table th, #tab-week .week-table td {
-    padding: 4px; font-size: 0.88em; overflow: hidden; word-break: break-word; }
+    padding: 2px 3px; font-size: 0.84em; line-height: 1.25; overflow: hidden; word-break: break-word; }
   #tab-week .week-table input, #tab-week .week-table select, #tab-week .week-table textarea {
-    width: 100%; max-width: 100%; box-sizing: border-box; padding: 4px; font-size: 0.95em; }
+    width: 100%; max-width: 100%; box-sizing: border-box; padding: 1px 3px; font-size: 0.92em; line-height: 1.25; }
+  #tab-week .slot-head { flex-wrap: nowrap; gap: 3px; }
   #tab-week .slot-head select { width: auto; }
-  #tab-week .slot-head .slot-school { flex: 1 1 70px; min-width: 0; }
-  #tab-week .mat-chip { max-width: 100%; box-sizing: border-box; }
-  #tab-week .mat-chip button { padding: 2px 4px; }
-  #tab-week .week-table th .date-big { font-size: 1.25em; }
-  #tab-week .week-table textarea.day-memo { min-height: 44px; }
+  #tab-week .slot-head .slot-school { flex: 1 1 56px; min-width: 0; }
+  #tab-week .slot-sub { margin: 1px 0; font-size: 0.78em; white-space: nowrap; }
+  #tab-week .unit-pick { margin: 1px 0; padding: 1px 6px; font-size: 0.95em; line-height: 1.3; }
+  #tab-week .slot-mats { margin-top: 2px; }
+  #tab-week .slot-memo { margin-top: 2px; }
+  #tab-week .mat-chip { max-width: 100%; box-sizing: border-box; padding: 0 5px; margin: 1px 1px 1px 0; font-size: 0.8em; }
+  #tab-week .mat-chip button { padding: 0 3px; }
+  #tab-week .week-table th .dow { font-size: 0.92em; }
+  #tab-week .week-table th .date-big { font-size: 1.08em; }
+  #tab-week .week-table textarea.day-memo { min-height: 30px; }
+  #tab-week section, section#tab-week { padding: 8px 10px; margin: 8px 0; }
+  .day-panel th, .day-panel td { height: 22px; padding-top: 1px; padding-bottom: 1px; }
+  .day-panel .dp-head { padding: 3px 10px; }
+  #tab-week h2 { margin: 4px 0; font-size: 1.25em; }
+  #tab-week .grid button, #tab-week .print-range button { padding: 3px 8px; margin: 2px 2px 2px 0; }
+  #tab-week .grid select, #tab-week .print-range select { padding: 2px 4px; }
+  #tab-week .print-range { margin-top: 2px; }
+  #tab-week .week-note { font-size: 0.72em; margin: 2px 0 4px; }
   #weekSelect, #printFrom, #printTo { max-width: 46vw; }
   .week-wrap { overflow-x: hidden; max-width: 100%; }
   @media (max-width: 900px) {
@@ -393,7 +407,7 @@
 
   <section id="tab-plan" class="noprint" hidden>
     <h2>年間計画・単元計画</h2>
-    <p class="note">単元計画（各時間のめあて・時数）は、子供サイトと同じスプレッドシート【年間】外国語単元計画3〜6年から読み取ります。3・4年は1学期Unit1〜4（Unit1のみ2時間）、2学期Unit5〜7、3学期Unit8・9です。スプレッドシート上で変更したら、「学校Googleから読み込む」か下のボタンで読み直すとサイトにも反映されます。共通データのため、サイト側で直した内容の保存は管理者だけです。各時間に付けた教材は、読み直しても残ります。変更後は左下の「学校Googleへ保存」を押してください。</p>
+    <p class="note">単元計画（各時間のめあて・時数）は、子供サイトと同じスプレッドシート【年間】外国語単元計画3〜6年から読み取ります。3年は年間31時間、4年は年間32時間です。スプレッドシート上で変更したら、「学校Googleから読み込む」か下のボタンで読み直すとサイトにも反映されます。共通データのため、サイト側で直した内容の保存は管理者だけです。各時間に付けた教材は、読み直しても残ります。変更後は左下の「学校Googleへ保存」を押してください。</p>
     <div class="grid"><button id="btnReloadPlan">スプレッドシートから単元計画を読み直す</button><span class="small" id="planSyncStatus"></span></div>
     <h3>学年ごとの設定（Unit数・基本の単元時数）</h3>
     <div id="planConfigBox"></div>
@@ -1205,7 +1219,7 @@ function weekTableHtml(start) {
           html += '<div class="small slot-sub">⚠ ' + esc(offName) + 'ですが' +
             (s.type === 'blank' ? '空白' : '授業') + 'になっています</div>';
         html += '<div class="small slot-sub">' + (time ? esc(time) + '　' : '') +
-          (copies ? '印刷 ' + copies + '部' : '印刷部数未設定') + '</div>';
+          (copies ? copies + '人' : '人数未設定') + '</div>';
         if (s.type === 'lesson')
           html += '<button type="button" class="unit-pick" data-unit-pick="' + ds + '|' + s.key + '|' +
             esc(s.schoolId) + '|' + esc(s.grade) + '" title="Unitと時間を選びます。選んだ場所から後ろの同じクラスに自動で続きます">' +
@@ -1224,8 +1238,6 @@ function weekTableHtml(start) {
           allMaterials().map(m => '<option value="' + esc(m.id) + '">' + esc(m.title) + '（' + esc(m.category || '') + '・' + esc(materialGradeLabel(m)) + '）</option>').join('') +
           '</select></div>';
         html += '<input class="slot-memo" data-memo="' + ds + '|' + s.key + '" value="' + esc(s.memo) + '" placeholder="メモ">';
-        html += '<label class="small"><input type="checkbox" data-done="' + doneKey + '" data-school="' + esc(s.schoolId) + '" data-grade="' + esc(s.grade) + '" data-slot-type="' + s.type + '"' + (done ? ' checked' : '') + '> 実施済み' +
-          (s.type === 'blank' ? '（空白も時数として数えます）' : '') + '</label>';
       }
       html += '</div>';
       /* 印刷：学校 学年／時間（小さく）／単元番号と教材有（あるときのみ）／メモ用の空白（枠なし） */
