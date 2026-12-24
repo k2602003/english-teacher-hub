@@ -1010,13 +1010,12 @@ function breakEndAfter(keyword, from, to) {
 function termBoundaries(year) {
   let b1 = new Date(year, 3, 1);            // 1学期: 4月〜
   let b2 = new Date(year, 8, 1);            // 2学期: 9月〜（8月は夏休み）
-  let b3 = new Date(year + 1, 0, 1);        // 3学期: 1月〜
+  let b3 = new Date(year + 1, 0, 1);        // 3学期: 1月の最初の月曜〜
+  while (b3.getDay() !== 1) b3 = addDays(b3, 1);
   const springEnd = breakEndAfter('春', new Date(year, 2, 15), new Date(year, 3, 20));
   if (springEnd && addDays(springEnd, 1) > b1) b1 = addDays(springEnd, 1);
   const summerEnd = breakEndAfter('夏', new Date(year, 7, 10), new Date(year, 8, 20));
   if (summerEnd) b2 = addDays(summerEnd, 1);
-  const winterEnd = breakEndAfter('冬', new Date(year, 11, 20), new Date(year + 1, 0, 20));
-  if (winterEnd && addDays(winterEnd, 1) > b3) b3 = addDays(winterEnd, 1);
   return { 1: b1, 2: b2, 3: b3 };
 }
 function termLabelForDate(d, year) {
