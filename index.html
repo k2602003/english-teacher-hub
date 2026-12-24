@@ -182,6 +182,7 @@
   .week-table th .dow { font-size: 1.05em; }
   .week-table th .date-big { font-size: 1.45em; font-weight: bold; white-space: nowrap; line-height: 1.15; }
   .week-table tr.memo-row td { background: #fffdf5; }
+  .week-table tr.memo-gap { display: none; }
   .week-table textarea.day-memo { width: 100%; min-height: 62px; box-sizing: border-box; }
   .slot-head { display: flex; flex-wrap: wrap; gap: 4px; }
   .slot-head select { min-width: 0; padding: 4px; }
@@ -276,7 +277,9 @@
     /* 給食は学校名のみ入る高さ */
     .week-table tr.lunch-row th, .week-table tr.lunch-row td { height: 6mm; padding-top: 0.5mm; padding-bottom: 0.5mm; }
     /* 放課後・メモは6校時の下に日ごとの行 */
-    .week-table tr.memo-row th, .week-table tr.memo-row td { height: 32mm; border-bottom: 1.5pt solid #000; }
+    .week-table tr.memo-gap { display: table-row; }
+    .week-table tr.memo-gap td { height: 4mm; border: none; padding: 0; }
+    .week-table tr.memo-row th, .week-table tr.memo-row td { height: 32mm; border: 1.5pt solid #000; }
     .week-table textarea.day-memo { display: none !important; }
     .print-day-memo { height: 28mm; padding: 0 1mm; font-size: 10pt;
       line-height: 7mm; white-space: pre-wrap; word-break: break-word; overflow: hidden;
@@ -1593,6 +1596,7 @@ function weekTableHtml(start) {
       }).join('') + '</tr>';
     }
   }
+  html += '<tr class="memo-gap"><td colspan="6"></td></tr>';
   html += '<tr class="memo-row"><th>メモ</th>' + dates.map(d => {
     const ds = fmtDate(d), memo = frozenWeek && frozenWeek.dayMemos ? (frozenWeek.dayMemos[ds] || '') : ((core.dayMemos || {})[ds] || '');
     return '<td><textarea class="day-memo" data-day-memo="' + ds + '" placeholder="メモ">' + esc(memo) + '</textarea>' +
