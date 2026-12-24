@@ -1406,7 +1406,7 @@ function renderUnitStarts() {
             return '<span class="lesson-chip' + (e.blank ? ' blank' : '') + (e.isBase ? '' : ' diff') + '"' +
               (title ? ' title="' + title + '"' : '') + '>' +
               (e.blank ? '空白' : numToCircled(e.lessonIdx)) + ' ' + (d.getMonth() + 1) + '/' + d.getDate() +
-              '（' + DAYS[(d.getDay() + 6) % 7] + '）' + e.period + '校時' + (e.isBase ? '' : '・基本と違う') + '</span>';
+              '（' + DAYS[(d.getDay() + 6) % 7] + '）' + e.period + '校時' + '</span>';
           }).join('')
         : '<span class="small">—</span>';
       return '<tr><td>' + esc(u.name) + '</td>' +
