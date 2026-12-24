@@ -413,6 +413,26 @@
     <p class="note">確定済みの週を今年度分だけ集計します。達成度は累計÷年間時数です。</p>
     <div class="grid"><button id="btnLoadConfirmRows">集計を読み込む</button><span class="small" id="confirmRowsStatus"></span></div>
     <div id="confirmAggBox"></div>
+    <details class="help-note"><summary>時数を実際の数字に合わせる（1・2学期）</summary>
+    <p class="note">確定済みの集計と実際の時数が違うときに、数字だけを合わせます。時間割は変わりません。1行に「学校　学年　1学期　2学期」と書いて「この数字に合わせる」を押してください。合わせた後は左下の「学校Googleへ保存」を押してください。週を確定し直して数字がずれたら、もう一度押すと合わせ直せます。</p>
+    <textarea id="hourAdjustText" rows="8" style="width:100%;font-size:14px">天津小　5年　25　27
+天津小　6年　24　27
+木山小　5年　24　26
+木山小　6年　26　26
+河内小　5年　26　27
+河内小　6年　24　28
+落合小　5年　26　27
+落合小　6年　26　27
+天津小　3年　13　14
+天津小　4年　14　13
+木山小　3年　13　14
+木山小　4年　13　14
+河内小　3年　11　14
+河内小　4年　13　14
+落合小　3年　13　13
+落合小　4年　12　13</textarea>
+    <div class="grid"><button id="btnHourAdjust">この数字に合わせる</button><button id="btnHourAdjustClear">調整を消す</button><span class="small" id="hourAdjustStatus"></span></div>
+    </details>
     <h3>共通データ</h3>
     <p class="note" id="commonBox">未読み込みです。「学校Googleから読み込む」で単元計画・Can-do・ルーブリック・共通教材の登録状況を確認できます（編集は次の段階）。</p>
   </section>
@@ -2305,7 +2325,7 @@ function renderConfirmAgg() {
   const year = listYear();
   const from = year + '-04-01', to = (year + 1) + '-03-31';
   const rows = confirmRowsCache.filter(r => String(r[2] || '') >= from && String(r[2] || '') <= to);
-  if (!rows.length) { box.innerHTML = '<p class="note">' + year + '年度の確定済みの週はまだありません。週案の下の「時程確定」で確定してください。</p>'; return; }
+  if (!rows.length && !(core && core.hourAdjust && Object.keys(core.hourAdjust).length)) { box.innerHTML = '<p class="note">' + year + '年度の確定済みの週はまだありません。週案の下の「時程確定」で確定してください。</p>'; return; }
   const emptyAgg = () => ({ t1: 0, t2: 0, t3: 0, total: 0, done: 0 });
   const byClass = {}, byGrade = {};
   rows.forEach(r => {
@@ -2317,6 +2337,18 @@ function renderConfirmAgg() {
       if (done === '済') a.done++;
     });
   });
+  const adjust = (core && core.hourAdjust) || {};
+  let adjustNote = '';
+  Object.keys(adjust).forEach(k => {
+    const [school, grade] = k.split('|');
+    const off = adjust[k] || {};
+    [[k, byClass], [grade, byGrade]].forEach(([key, map]) => {
+      const a = map[key] = map[key] || emptyAgg();
+      a.t1 += Number(off.t1) || 0; a.t2 += Number(off.t2) || 0;
+      a.total += (Number(off.t1) || 0) + (Number(off.t2) || 0);
+    });
+  });
+  if (Object.keys(adjust).length) adjustNote = '<p class="note">時数は実際の数字に合わせて調整済みです（1・2学期）。</p>';
   const table = (title, head, entries, extraHead, extraCell) =>
     '<h4>' + title + '</h4><div style="overflow-x:auto"><table><tr>' +
     head.map(h => '<th>' + h + '</th>').join('') +
@@ -2335,7 +2367,7 @@ function renderConfirmAgg() {
     return [[school, grade + '年'], byClass[k], grade];
   });
   const gradeEntries = Object.keys(byGrade).sort().map(g => [[g + '年'], byGrade[g]]);
-  box.innerHTML = table('クラス別（学校×学年）・学期別・累計', ['学校', '学年'], classEntries,
+  box.innerHTML = adjustNote + table('クラス別（学校×学年）・学期別・累計', ['学校', '学年'], classEntries,
       ['年間時数', '達成度'], entry => {
         const grade = Number(entry[2]);
         const annual = Number(core.annualHours[String(grade)]) || (grade <= 4 ? 35 : 70);
@@ -2343,6 +2375,50 @@ function renderConfirmAgg() {
         return '<td>' + annual + '時間</td><td>' + rate + '%</td>';
       }) +
     table('学年別・学期別・累計', ['学年'], gradeEntries);
+}
+
+function normSchoolName(name) {
+  return String(name || '').replace(/小学校$/, '').replace(/小$/, '').trim();
+}
+async function applyHourAdjust() {
+  const st = $('hourAdjustStatus');
+  if (DEMO) { if (st) st.textContent = 'デモでは調整できません。'; return; }
+  if (!confirmRowsCache) await loadConfirmRows();
+  if (!confirmRowsCache) { if (st) st.textContent = '集計を読めませんでした。接続を確認してください。'; return; }
+  const year = listYear();
+  const rows = confirmRowsCache.filter(r => String(r[2] || '') >= year + '-04-01' && String(r[2] || '') <= (year + 1) + '-03-31');
+  const current = {};
+  rows.forEach(r => {
+    const k = r[5] + '|' + r[6];
+    const a = current[k] = current[k] || { t1: 0, t2: 0 };
+    const term = termOfDate(r[2]);
+    if (term === 1) a.t1++; else if (term === 2) a.t2++;
+  });
+  const schoolNames = [...new Set([...rows.map(r => r[5]), ...(core.schools || []).map(x => x.name)])];
+  const adjust = {};
+  const msgs = [];
+  $('hourAdjustText').value.split(/\n/).forEach(line => {
+    const parts = line.trim().split(/[\s　,、]+/).filter(Boolean);
+    if (parts.length < 4) return;
+    const grade = String(parseInt(parts[1], 10) || '');
+    const t1 = Number(parts[2]), t2 = Number(parts[3]);
+    if (!grade || isNaN(t1) || isNaN(t2)) return;
+    const school = schoolNames.find(n => normSchoolName(n) === normSchoolName(parts[0])) || parts[0];
+    const k = school + '|' + grade;
+    const cur = current[k] || { t1: 0, t2: 0 };
+    adjust[k] = { t1: t1 - cur.t1, t2: t2 - cur.t2 };
+    msgs.push(school + grade + '年 ' + cur.t1 + '→' + t1 + '／' + cur.t2 + '→' + t2);
+  });
+  if (!Object.keys(adjust).length) { if (st) st.textContent = '読み取れる行がありませんでした。'; return; }
+  core.hourAdjust = adjust;
+  cache(); setDirty(true); renderConfirmAgg();
+  if (st) st.textContent = '合わせました。左下の「学校Googleへ保存」を押してください。' + msgs.join('、');
+}
+function clearHourAdjust() {
+  if (core) delete core.hourAdjust;
+  cache(); setDirty(true); renderConfirmAgg();
+  const st = $('hourAdjustStatus');
+  if (st) st.textContent = '調整を消しました。左下の「学校Googleへ保存」を押してください。';
 }
 async function loadConfirmRows() {
   if (DEMO) return;
@@ -3474,6 +3550,8 @@ function renderPlan() {
 })();
 
 $('btnLoadConfirmRows').onclick = loadConfirmRows;
+$('btnHourAdjust').onclick = applyHourAdjust;
+$('btnHourAdjustClear').onclick = clearHourAdjust;
 function renderAll() { renderWeek(); renderSettings(); renderBase(); renderProgress(); renderMaterials(); renderPlan(); }
 renderAll();
 /* 初期表示の描画で生じた内部データの補完は「未保存」にしない */
