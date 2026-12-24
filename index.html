@@ -411,7 +411,7 @@
   <section id="tab-progress" hidden>
     <h2>進度・達成度</h2>
     <h3>学期末・学年末の見込み（未確定を含む）</h3>
-    <details class="help-note"><summary>見込みの数え方</summary><p class="note">確定していない週も含め、今の基本時間割・週ごとの変更・休み登録のまま進んだ場合の累計時数です。空白も数え、授業なし・祝日・休みは数えません。長期休みが未登録だと、その分も数えます。目標は年間時数の1学期末35％・2学期末75％・学年末100％（小数以下切り捨て）です。</p></details>
+    <details class="help-note"><summary>見込みの数え方</summary><p class="note">確定分（週案集計。時数を実際の数字に合わせた場合はその調整込み）に、まだ確定していない週の週案に入っている時数を足した累計です。週案を変えると見込みも変わります。空白も数え、授業なし・祝日・休みは数えません。長期休みが未登録だと、その分も数えます。目標は年間時数の1学期末35％・2学期末75％・学年末100％（小数以下切り捨て）です。</p></details>
     <div id="forecastBox"></div>
     <h3>週案集計（確定済みの週）</h3>
     <p class="note">確定済みの週を今年度分だけ集計します。達成度は累計÷年間時数です。</p>
@@ -2079,6 +2079,7 @@ async function confirmWeekInner(cancel) {
       autoLabelCache = {};
     }
     cache();
+    confirmRowsCache = null; confirmAutoLoadTried = false;
     renderWeek();
     const saved = await saveCore();
     log(cancel ? '確定を取り消しました。集計からも消えています。'
@@ -2261,9 +2262,10 @@ function termOfDate(ds) {
   if (m >= 9) return 2;
   return 3;
 }
-/* 学期末・学年末の見込み時数。確定していない週も含め、今の基本時間割・週ごとの変更・
-   休み登録のまま進んだ場合を数える。空白も1時間、授業なし・祝日・休みは数えない。
-   確定済みの週は枠がその週の指定として固定されているため、そのまま数えれば二重にならない。 */
+/* 学期末・学年末の見込み時数＝確定分（週案集計＋時数調整）＋未確定の週案に入っている時数。
+   確定済みの週は週案側では数えず、集計側で数える（二重に数えない）。
+   集計を読み込んでいないときは、確定時に固定保存した枠で確定分を数える。
+   空白も1時間、授業なし・祝日・休みは数えない。 */
 function forecastHours() {
   const year = listYear();
   const byClass = {};
@@ -2272,22 +2274,52 @@ function forecastHours() {
     if (!byClass[key]) byClass[key] = { schoolId, grade: String(grade), t1End: 0, t2End: 0, yearEnd: 0 };
     return byClass[key];
   };
+  const add = (schoolId, grade, ds, n) => {
+    if (!schoolId || !grade || !n) return;
+    const a = ensure(schoolId, grade), term = termOfDate(ds);
+    a.yearEnd += n;
+    if (term === 1) a.t1End += n;
+    if (term <= 2) a.t2End += n;
+  };
   Object.values(core.base || {}).forEach(b => {
     if (b && b.schoolId && b.grade) ensure(b.schoolId, b.grade);
+  });
+  const schoolByName = {};
+  (core.schools || []).forEach(sc => { schoolByName[normSchoolName(sc.name)] = sc.id; });
+  const confirmedWeeks = new Set(Object.keys(core.confirmedWeeks || {}));
+  const from = year + '-04-01', to = (year + 1) + '-03-31';
+  if (confirmRowsCache) {
+    confirmRowsCache.forEach(r => {
+      const ds = String(r[2] || '');
+      if (ds < from || ds > to) return;
+      confirmedWeeks.add(fmtDate(mondayOf(parseDateStr(ds))));
+      add(schoolByName[normSchoolName(r[5])] || r[5], r[6], ds, 1);
+    });
+  } else {
+    Object.values(core.confirmedWeeks || {}).forEach(conf => {
+      Object.keys((conf && conf.slots) || {}).forEach(k => {
+        const f = conf.slots[k], ds = k.split('|')[0];
+        if (ds < from || ds > to || !f || f.type === 'none') return;
+        add(f.schoolId, f.grade, ds, 1);
+      });
+    });
+  }
+  Object.keys(core.hourAdjust || {}).forEach(k => {
+    const [school, grade] = k.split('|'), off = core.hourAdjust[k] || {};
+    const id = schoolByName[normSchoolName(school)] || school;
+    add(id, grade, year + '-06-01', Number(off.t1) || 0);
+    add(id, grade, year + '-11-01', Number(off.t2) || 0);
   });
   const start = new Date(year, 3, 1), end = new Date(year + 1, 2, 31);
   for (let d = new Date(start); d <= end; d = addDays(d, 1)) {
     const dayIdx = (d.getDay() + 6) % 7;
     if (dayIdx > 4) continue;
     const ds = fmtDate(d);
+    if (confirmedWeeks.has(fmtDate(mondayOf(d)))) continue;
     for (let period = 1; period <= 6; period++) {
       const sl = slotFor(ds, dayIdx, period, true);
       if (sl.type === 'none' || !sl.schoolId || !sl.grade) continue;
-      const a = ensure(sl.schoolId, sl.grade);
-      const term = termOfDate(ds);
-      a.yearEnd++;
-      if (term === 1) a.t1End++;
-      if (term <= 2) a.t2End++;
+      add(sl.schoolId, sl.grade, ds, 1);
     }
   }
   const schoolOrder = {};
@@ -2415,12 +2447,12 @@ async function applyHourAdjust() {
   });
   if (!Object.keys(adjust).length) { if (st) st.textContent = '読み取れる行がありませんでした。'; return; }
   core.hourAdjust = adjust;
-  cache(); setDirty(true); renderConfirmAgg();
+  cache(); setDirty(true); renderConfirmAgg(); renderForecast();
   if (st) st.textContent = '合わせました。左下の「学校Googleへ保存」を押してください。' + msgs.join('、');
 }
 function clearHourAdjust() {
   if (core) delete core.hourAdjust;
-  cache(); setDirty(true); renderConfirmAgg();
+  cache(); setDirty(true); renderConfirmAgg(); renderForecast();
   const st = $('hourAdjustStatus');
   if (st) st.textContent = '調整を消しました。左下の「学校Googleへ保存」を押してください。';
 }
@@ -2440,13 +2472,16 @@ async function loadConfirmRows() {
     const inYear = confirmRowsCache.filter(r => String(r[2] || '') >= year + '-04-01' && String(r[2] || '') <= (year + 1) + '-03-31').length;
     if (st) st.textContent = year + '年度の確定済み ' + inYear + '件を集計しました。';
     renderConfirmAgg();
+    renderForecast();
   } catch (e) {
     if (st) st.textContent = '集計を読めませんでした。接続を確認して、もう一度押してください：' + e.message;
   }
 }
 
+let confirmAutoLoadTried = false;
 function renderProgress() {
   renderForecast();
+  if (!DEMO && !confirmRowsCache && !confirmAutoLoadTried && conn()) { confirmAutoLoadTried = true; loadConfirmRows(); }
   renderConfirmAgg();
   if (commonData) {
     const label = { unitPlans: '単元計画', cando: 'Can-doリスト', rubrics: 'ルーブリック', materialsCommon: '共通教材' };
