@@ -161,7 +161,16 @@
   .mat-card.needs-input { border: 2px solid #e0a800; background: #fffdf2; }
   .slot-mats { margin-top: 4px; }
   .slot-mats select { max-width: 100%; }
-  .plan-unit { border: 1px solid #ddd; border-radius: 8px; padding: 10px; margin: 10px 0; }
+  .plan-unit { border: 1px solid #c9d2dc; border-radius: 8px; padding: 0; margin: 8px 0; overflow: hidden; }
+  .plan-table { width: 100%; border-collapse: collapse; }
+  .plan-table th, .plan-table td { border-bottom: 1px solid #e3e8ee; padding: 3px 6px; vertical-align: middle; text-align: left; }
+  .plan-table tr:last-child td { border-bottom: none; }
+  .plan-head { background: #eef3f8; }
+  .plan-head input[data-unit-name] { font-weight: 700; width: 130px; min-height: 30px; }
+  .plan-head input[data-unit-lessons] { width: 56px; min-height: 30px; }
+  .plan-head button { min-height: 30px; }
+  .plan-num { width: 52px; text-align: center !important; color: #33475c; font-weight: 700; }
+  .plan-goal { width: 100%; font-size: 13px; line-height: 1.45; padding: 3px 6px; resize: none; min-height: 0; }
   .plan-overview th, .plan-overview td { text-align: center; white-space: nowrap; padding: 4px 8px; }
   .cando-table th, .cando-table td { vertical-align: top; font-size: 0.85em; line-height: 1.45; padding: 5px 6px; }
   .cando-table th { background: #eef2f7; }
@@ -3299,27 +3308,16 @@ function renderPlan() {
   const units = planUnits(planGrade);
   const dis = isAdmin ? '' : ' disabled';
   box.innerHTML = units.length ? units.map((u, ui) =>
-    '<div class="plan-unit"><div class="grid">' +
-    '<label>Unit名<input data-unit-name="' + ui + '" value="' + esc(u.name) + '"' + dis + '></label>' +
-    '<label>単元時数<input type="number" min="1" max="30" style="width:70px" data-unit-lessons="' + ui + '" value="' + (u.lessons || []).length + '"' + dis + '></label>' +
-    '<button data-unit-del="' + ui + '"' + dis + '>このUnitを削除</button>' +
-    '<button data-lesson-add="' + ui + '"' + dis + '>時間を追加</button></div>' +
-    '<p class="small">' + esc(planGrade) + '年・年間計画：' + esc(u.name) + '（全' + (u.lessons || []).length + '時間）</p>' +
+    '<div class="plan-unit"><table class="plan-table">' +
+    '<tr class="plan-head"><th><input data-unit-name="' + ui + '" value="' + esc(u.name) + '"' + dis + ' aria-label="Unit名"></th>' +
+    '<th>時数 <input type="number" min="1" max="30" data-unit-lessons="' + ui + '" value="' + (u.lessons || []).length + '"' + dis + ' aria-label="単元時数"></th>' +
+    '<th style="text-align:right"><button data-unit-del="' + ui + '"' + dis + '>Unitを削除</button></th></tr>' +
     (u.lessons || []).map((lesson, li) => {
-      const mats = (lesson.materials || []).map(id => materialById(id)).filter(Boolean);
-      return '<div class="plan-lesson"><strong>' + esc(u.name) + 'ー' + (li + 1) + '時間目</strong> ' +
-        '<label>めあて<input data-lesson-goal="' + ui + '|' + li + '" value="' + esc(lesson.goal || '') + '"' + dis + '></label> ' +
-        '<button data-lesson-del="' + ui + '|' + li + '"' + dis + '>この時間を削除</button><br>' +
-        (mats.length ? mats.map(m => '<span class="mat-chip">' + esc(m.title) +
-          ' <button type="button" data-open-mat="' + esc(m.id) + '">開く</button>' +
-          (isAdmin ? '<button type="button" data-plan-remove-mat="' + ui + '|' + li + '|' + esc(m.id) + '">×</button>' : '') +
-          '</span>').join('') : '<span class="small">教材なし</span>') +
-        (isAdmin ? '<div class="slot-mats"><select class="nodirty" data-plan-pick="' + ui + '|' + li + '">' +
-          '<option value="">教材を付ける…</option>' +
-          allMaterials().map(m => '<option value="' + esc(m.id) + '">' + esc(m.title) + '（' + esc(m.category || '') + '・' + esc(materialGradeLabel(m)) + '）</option>').join('') +
-          '</select></div>' : '') +
-        '</div>';
-    }).join('') + '</div>').join('')
+      const goal = lesson.goal || '';
+      const rows = Math.max(1, Math.min(5, Math.ceil(goal.length / 58)));
+      return '<tr><td class="plan-num">' + (li + 1) + '</td>' +
+        '<td colspan="2"><textarea class="plan-goal" rows="' + rows + '" data-lesson-goal="' + ui + '|' + li + '"' + dis + ' aria-label="めあて">' + esc(goal) + '</textarea></td></tr>';
+    }).join('') + '</table></div>').join('')
     : '<p class="note">この学年の単元計画はまだありません。上の「Unit名」と「時間数」を入れて「Unitを追加」から作れます。</p>';
   box.querySelectorAll('[data-unit-name]').forEach(el => el.onchange = () => {
     planUnits(planGrade)[Number(el.dataset.unitName)].name = el.value; setDirty(true); renderPlan(); renderWeek();
@@ -3340,32 +3338,9 @@ function renderPlan() {
     if (!confirm('Unit「' + units2[Number(el.dataset.unitDel)].name + '」を削除しますか。')) return;
     units2.splice(Number(el.dataset.unitDel), 1); setDirty(true); renderPlan(); renderWeek();
   });
-  box.querySelectorAll('[data-lesson-add]').forEach(el => el.onclick = () => {
-    planUnits(planGrade)[Number(el.dataset.lessonAdd)].lessons.push({ goal: '', materials: [] });
-    setDirty(true); renderPlan();
-  });
-  box.querySelectorAll('[data-lesson-del]').forEach(el => el.onclick = () => {
-    const a = el.dataset.lessonDel.split('|');
-    planUnits(planGrade)[Number(a[0])].lessons.splice(Number(a[1]), 1);
-    setDirty(true); renderPlan(); renderWeek();
-  });
   box.querySelectorAll('[data-lesson-goal]').forEach(el => el.onchange = () => {
     const a = el.dataset.lessonGoal.split('|');
     planUnits(planGrade)[Number(a[0])].lessons[Number(a[1])].goal = el.value; setDirty(true);
-  });
-  box.querySelectorAll('[data-plan-pick]').forEach(el => el.onchange = () => {
-    if (!el.value) return;
-    const a = el.dataset.planPick.split('|');
-    const lesson = planUnits(planGrade)[Number(a[0])].lessons[Number(a[1])];
-    lesson.materials = Array.isArray(lesson.materials) ? lesson.materials : [];
-    if (!lesson.materials.includes(el.value)) lesson.materials.push(el.value);
-    setDirty(true); renderPlan(); renderWeek();
-  });
-  box.querySelectorAll('[data-plan-remove-mat]').forEach(el => el.onclick = () => {
-    const a = el.dataset.planRemoveMat.split('|');
-    const lesson = planUnits(planGrade)[Number(a[0])].lessons[Number(a[1])];
-    lesson.materials = (lesson.materials || []).filter(id => id !== a[2]);
-    setDirty(true); renderPlan(); renderWeek();
   });
   box.querySelectorAll('[data-open-mat]').forEach(el => el.onclick = () => openMaterial(el.dataset.openMat));
 }
