@@ -245,7 +245,7 @@
   #printArea { display: none; }
   /* 左辺はファイルに綴じるため左余白を広めに */
   @page { size: A4 portrait; margin: 4mm 6mm 4mm 19mm; }
-  @page cando { size: A4 landscape; margin: 8mm; }
+  @page cando { size: A4 landscape; margin: 6mm; }
   @media print {
     .banner, .noprint, .savebar, .modal-bg, #endedScreen,
     #tab-week, #tab-settings, #tab-base, #tab-progress, #tab-materials, #tab-plan, .sidebar, .day-panels { display: none !important; }
@@ -258,9 +258,10 @@
     .cando-print-page:last-child { page-break-after: auto; break-after: auto; }
     .cando-print-page h2 { font-size: 11pt; margin: 0 0 1.5mm; }
     .cando-print-page .cando-table { table-layout: fixed; width: 100%; }
-    .cando-print-page .cando-table th, .cando-print-page .cando-table td { border: 0.75pt solid #333; font-size: 7pt; line-height: 1.28; padding: 0.65mm; word-break: break-word; }
+    .cando-print-page .cando-table th, .cando-print-page .cando-table td { border: 0.75pt solid #333; font-size: 6.7pt; line-height: 1.22; padding: 0.55mm; word-break: break-word; }
     .cando-print-page .cando-term th:first-child, .cando-print-page .cando-term td:first-child { width: 30mm; }
-    .cando-print-page .cando-units th:first-child, .cando-print-page .cando-units td:first-child { width: 16mm; }
+    .cando-print-page .cando-units th:first-child, .cando-print-page .cando-units td:first-child { width: 14mm; }
+    .cando-print-page .cando-units th:nth-child(2), .cando-print-page .cando-units td:nth-child(2) { width: 27mm; }
     .print-page:last-child { page-break-after: auto; break-after: auto; }
     .print-page h2 { font-size: 14pt; line-height: 1.15; margin: 0 0 0.5mm; }
     .print-title-date { font-size: 17pt; font-weight: bold; }
@@ -3339,7 +3340,7 @@ function candoHtml(data, depth) {
   return '<div>' + esc(String(data)) + '</div>';
 }
 let candoGrade = '3';
-const CANDO_DOMAINS = ['聞くこと','読むこと','話すこと［やり取り］','話すこと［発表］','書くこと','主な言語材料','中学校との関連'];
+const CANDO_DOMAINS = ['中心となる言語活動','聞くこと','読むこと','話すこと［やり取り］','話すこと［発表］','書くこと','主な言語材料','中学校との関連'];
 function candoGradeData(data, grade) {
   if (!data || typeof data !== 'object') return null;
   const g = data[grade + '年'] || data[String(grade)];
