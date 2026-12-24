@@ -230,6 +230,13 @@
   }
   details.help-note { margin: 8px 0; }
   details.help-note summary { cursor: pointer; font-weight: bold; padding: 6px 0; }
+  .plan-reload-row { align-items: center; margin: 12px 0 4px; }
+  .plan-reload-row button { padding: 4px 12px; }
+  details.plan-help { margin: 0; }
+  details.plan-help summary { padding: 4px 0; }
+  details.plan-help[open] { flex: 1 1 100%; }
+  details.plan-config-fold { margin: 18px 0 8px; }
+  details.plan-config-fold summary { cursor: pointer; font-weight: bold; font-size: 1.17em; padding: 6px 0; }
   .empty-guide { border: 2px solid #2563eb; background: #eff6ff; border-radius: 10px; padding: 12px; margin: 10px 0; }
   .empty-guide ol { margin: 6px 0; padding-left: 1.6em; }
   .day-off-add { font-size: 0.82em; padding: 2px 6px; min-height: 30px; }
@@ -476,14 +483,9 @@
 
   <section id="tab-plan" class="noprint" hidden>
     <h2>年間計画・単元計画</h2>
-    <p class="note">3年は年間31時間、4年は年間32時間です。変更後は左下の「学校Googleへ保存」を押してください。</p><details class="help-note"><summary>詳しい説明</summary><p class="note">単元計画（各時間のめあて・時数）は、子供サイトと同じスプレッドシート【年間】外国語単元計画3〜6年から読み取ります。3年は年間31時間、4年は年間32時間です。スプレッドシート上で変更したら、「学校Googleから読み込む」か下のボタンで読み直すとサイトにも反映されます。共通データのため、サイト側で直した内容の保存は管理者だけです。各時間に付けた教材は、読み直しても残ります。変更後は左下の「学校Googleへ保存」を押してください。</p></details>
-    <div class="grid"><button id="btnReloadPlan">スプレッドシートから単元計画を読み直す</button><span class="small" id="planSyncStatus"></span></div>
-    <h3>学年ごとの設定（Unit数・基本の単元時数）</h3>
-    <div id="planConfigBox"></div>
-    <h3>年間計画（全学年）</h3>
-    <div id="planOverviewBox"></div>
     <h3>Can-doリスト</h3>
     <div id="candoBox"></div>
+    <div class="grid plan-reload-row"><button id="btnReloadPlan">スプレッドシートから単元計画を読み直す</button><span class="small" id="planSyncStatus"></span><details class="help-note plan-help"><summary>詳しい説明</summary><p class="note">単元計画（各時間のめあて・時数）は、子供サイトと同じスプレッドシート【年間】外国語単元計画3〜6年から読み取ります。スプレッドシート上で変更したら、このボタンか「学校Googleから読み込む」で読み直すとサイトにも反映されます。共通データのため、サイト側で直した内容の保存は管理者だけです。各時間に付けた教材は、読み直しても残ります。</p></details></div>
     <h3>単元計画（学年ごと）</h3>
     <div class="grid">
       <label>学年<select id="planGrade" class="nodirty"><option value="3">3年</option><option value="4">4年</option><option value="5">5年</option><option value="6">6年</option></select></label>
@@ -493,6 +495,12 @@
     </div>
     <p class="small" id="planAdminNote"></p>
     <div id="planBox"></div>
+    <h3>年間計画（全学年）</h3>
+    <div id="planOverviewBox"></div>
+    <details class="plan-config-fold">
+      <summary>学年ごとの設定（Unit数・基本の単元時数）</summary>
+      <div id="planConfigBox"></div>
+    </details>
   </section>
 
 </main>
